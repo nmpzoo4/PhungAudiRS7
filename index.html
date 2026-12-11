@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#f6f7f3">
+    <meta name="description" content="Theo dõi thu chi mỗi ngày và chủ động lên kế hoạch dòng tiền.">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Dòng tiền">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <link rel="manifest" href="./manifest.json">
+    <link rel="icon" href="./icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="./styles.css">
+    <title>Dòng tiền</title>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="Dòng tiền - Tổng quan" data-nav="overview">
+          <span class="brand-mark" aria-hidden="true">đ</span>
+          <span>Dòng tiền</span>
+        </a>
+        <nav class="desktop-nav" aria-label="Điều hướng chính">
+          <button class="nav-link active" data-nav="overview">Tổng quan</button>
+          <button class="nav-link" data-nav="activity">Thu chi</button>
+          <button class="nav-link" data-nav="plans">Kế hoạch</button>
+          <button class="nav-link" data-nav="reports">Thống kê</button>
+        </nav>
+        <div class="top-actions">
+          <button class="icon-button" id="backup-button" aria-label="Sao lưu dữ liệu" title="Sao lưu dữ liệu">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v3h14v-3"/></svg>
+          </button>
+          <button class="icon-button" id="restore-button" aria-label="Khôi phục dữ liệu" title="Khôi phục dữ liệu">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m0 0L8 7m4-4 4 4M5 17v3h14v-3"/></svg>
+          </button>
+          <button class="icon-button" id="reconcile-open" aria-label="Đối chiếu số dư ví" title="Đối chiếu số dư">↔</button>
+          <button class="icon-button" id="adjust-open" aria-label="Điều chỉnh số dư" title="Điều chỉnh số dư">±</button>
+          <button class="avatar-button" id="balance-settings" aria-label="Cài đặt số dư ban đầu" title="Số dư ban đầu">₫</button>
+          <input id="restore-input" type="file" accept="application/json,.json" hidden>
+        </div>
+      </header>
+
+      <main>
+        <section class="page-view active" id="view-overview" aria-labelledby="page-title">
+          <div class="page-heading">
+            <div>
+              <p class="eyebrow" id="today-label"></p>
+              <h1 id="page-title">Chào bạn <span aria-hidden="true">👋</span></h1>
+              <p class="page-subtitle">Cùng xem dòng tiền của bạn đang đi đâu nhé.</p>
+            </div>
+            <button class="button button-primary" data-open-transaction>
+              <span class="plus">+</span> Thêm giao dịch
+            </button>
+          </div>
+
+          <div class="summary-grid">
+            <article class="summary-card balance-card">
+              <div class="card-topline"><span>Tổng hiện có</span><span class="card-icon green-icon">↗</span></div>
+              <strong class="balance-amount" id="current-balance">0k</strong>
+              <span class="card-caption">Tiền đang có trong 4 ví</span>
+              <button class="text-button" id="set-balance-link">Cập nhật số dư ban đầu <span aria-hidden="true">→</span></button>
+            </article>
+            <button type="button" class="summary-card projected-card" id="projected-breakdown-open" aria-haspopup="dialog" aria-controls="projected-dialog">
+              <div class="card-topline"><span>Tổng sẽ có</span><span class="card-icon purple-icon">⌁</span></div>
+              <strong id="projected-balance">0k</strong>
+              <span class="card-caption" id="projected-caption">Nếu thu được các khoản người khác còn nợ</span>
+              <span class="card-caption projected-hint">Chạm để xem chi tiết</span>
+            </button>
+            <article class="summary-card">
+              <div class="card-topline"><span>Tip tháng này</span><span class="card-icon green-icon">✦</span></div>
+              <strong id="tip-month">0k</strong>
+              <span class="card-caption" id="tip-today">Hôm nay: 0k</span>
+            </article>
+            <article class="summary-card flow-summary">
+              <div class="card-topline"><span>Thu / chi tháng này</span><span class="card-icon blue-icon">↕</span></div>
+              <div class="flow-pair">
+                <div><span>Thu</span><strong id="month-income">0k</strong></div>
+                <div><span>Chi</span><strong id="month-expense">0k</strong></div>
+              </div>
+            </article>
+          </div>
+
+          <article class="panel wallets-panel">
+            <div class="panel-heading">
+              <div><h2>Số dư theo ví</h2><p class="muted">Tổng hiện có là tổng số dư của các ví dưới đây.</p></div>
+              <button class="small-link" id="overview-reconcile">Đối chiếu <span aria-hidden="true">→</span></button>
+            </div>
+            <div class="wallet-grid" id="wallet-balances"></div>
+          </article>
+
+          <div class="content-grid">
+            <article class="panel chart-panel">
+              <div class="panel-heading">
+                <div>
+                  <h2>Dòng tiền 7 ngày</h2>
+                  <p class="muted">So sánh khoản thu và chi mỗi ngày</p>
+                </div>
+                <span class="period-pill">7 ngày gần nhất</span>
+              </div>
+              <div class="chart-legend"><span><i class="legend-dot income-dot"></i>Thu</span><span><i class="legend-dot expense-dot"></i>Chi</span></div>
+              <div class="bar-chart" id="weekly-chart" aria-label="Biểu đồ thu chi 7 ngày"></div>
+              <div id="forecast-history-preview"></div>
+              <div class="weekly-summary" id="weekly-summary"></div>
+            </article>
+
+            <article class="panel forecast-panel">
+              <div class="panel-heading">
+                <div>
+                  <h2>Khoản mình cần trả</h2>
+                  <p class="muted">So sánh nợ đến hạn với tiền hiện có và khoản sẽ thu</p>
+                </div>
+                <button class="small-link" data-nav="plans">Xem tất cả <span aria-hidden="true">→</span></button>
+              </div>
+              <div class="forecast-status" id="forecast-status">Chưa có khoản phải trả.</div>
+              <div class="upcoming-list" id="upcoming-preview"></div>
+              <button class="button button-secondary full-button" data-open-plan data-plan-kind="payable">+ Thêm khoản phải trả</button>
+              <div class="receivable-preview">
+                <div class="panel-heading">
+                  <div><h2>Khoản sẽ thu</h2><p class="muted">Chưa cộng vào Tổng hiện có</p></div>
+                  <button class="small-link" id="receivable-all-link" data-nav="plans" hidden>Xem tất cả →</button>
+                </div>
+                <div class="upcoming-list" id="receivable-preview"></div>
+                <button class="small-link" data-open-plan data-plan-kind="receivable">+ Thêm khoản người khác còn nợ</button>
+              </div>
+            </article>
+          </div>
+
+          <article class="panel recent-panel">
+            <div class="panel-heading">
+              <div>
+                <h2>Giao dịch gần đây</h2>
+                <p class="muted">Các khoản thu chi bạn đã ghi nhận</p>
+              </div>
+              <button class="small-link" data-nav="activity">Xem lịch sử <span aria-hidden="true">→</span></button>
+            </div>
+            <div class="transaction-list" id="recent-transactions"></div>
+          </article>
+          <p class="privacy-note"><span aria-hidden="true">🔒</span> Dữ liệu được lưu trên thiết bị này. Hãy sao lưu để không mất dữ liệu.</p>
+        </section>
+
+        <section class="page-view" id="view-activity" aria-labelledby="activity-title">
+          <div class="page-heading">
+            <div>
+              <p class="eyebrow">GHI NHẬN HẰNG NGÀY</p>
+              <h1 id="activity-title">Thu chi</h1>
+              <p class="page-subtitle">Mỗi khoản bạn ghi lại giúp bức tranh dòng tiền rõ ràng hơn.</p>
+            </div>
+            <button class="button button-primary" data-open-transaction><span class="plus">+</span> Thêm giao dịch</button>
+          </div>
+          <article class="panel">
+            <div class="filter-row">
+              <div class="segmented-control" role="group" aria-label="Lọc giao dịch">
+                <button class="filter-button active" data-filter="all">Tất cả</button>
+                <button class="filter-button" data-filter="income">Khoản thu</button>
+                <button class="filter-button" data-filter="expense">Khoản chi</button>
+                <button class="filter-button" data-filter="other">Chuyển/điều chỉnh</button>
+              </div>
+              <label class="month-picker"><span class="sr-only">Chọn tháng</span><input id="activity-month" type="month"></label>
+            </div>
+            <div class="transaction-list full-list" id="all-transactions"></div>
+          </article>
+        </section>
+
+        <section class="page-view" id="view-plans" aria-labelledby="plans-title">
+          <div class="page-heading">
+            <div>
+              <p class="eyebrow">CHUẨN BỊ TRƯỚC</p>
+              <h1 id="plans-title">Khoản phải trả & sẽ thu</h1>
+              <p class="page-subtitle">So sánh các khoản đến hạn với tiền đang có và tiền dự kiến thu.</p>
+            </div>
+            <button class="button button-primary" data-open-plan><span class="plus">+</span> Thêm khoản</button>
+          </div>
+          <div class="plan-summary-grid">
+            <article class="summary-card"><span class="card-caption">Khoản phải trả</span><strong id="payable-total">0k</strong></article>
+            <article class="summary-card"><span class="card-caption">Khoản sẽ thu</span><strong id="receivable-total">0k</strong></article>
+            <article class="summary-card highlight-card"><span class="card-caption">Tổng sẽ có nếu thu đủ</span><strong id="planned-total">0k</strong></article>
+          </div>
+          <article class="panel forecast-history-panel">
+            <div class="panel-heading">
+              <div><h2>Lịch sử mục tiêu trả nợ</h2><p class="muted">Lưu mỗi ngày để nhớ hôm đó cần dành bao nhiêu cho các mốc đang thiếu tiền.</p></div>
+              <button class="button button-secondary" id="save-forecast-button">Lưu dự đoán hôm nay</button>
+            </div>
+            <div id="forecast-history" class="forecast-history"></div>
+          </article>
+          <article class="panel">
+            <div class="panel-heading">
+              <div><h2>Khoản mình cần trả</h2><p class="muted">Đến hạn, xác nhận đã trả để app ngừng nhắc và tính khoản đó.</p></div>
+              <button class="button button-secondary" data-open-plan data-plan-kind="payable">+ Thêm khoản nợ</button>
+            </div>
+            <div class="transaction-list full-list" id="all-payables"></div>
+          </article>
+          <article class="panel completed-panel">
+            <div class="panel-heading">
+              <div><h2>Khoản người khác còn nợ</h2><p class="muted">Khi nhận được tiền, ghi giao dịch vào ví rồi đánh dấu đã thu.</p></div>
+              <button class="button button-secondary" data-open-plan data-plan-kind="receivable">+ Thêm khoản sẽ thu</button>
+            </div>
+            <div class="transaction-list full-list" id="all-receivables"></div>
+          </article>
+          <article class="panel completed-panel">
+            <div class="panel-heading"><div><h2>Đã trả / đã thu</h2><p class="muted">Các khoản đã được xác nhận xong.</p></div></div>
+            <div class="transaction-list full-list" id="completed-items"></div>
+          </article>
+        </section>
+
+        <section class="page-view" id="view-reports" aria-labelledby="reports-title">
+          <div class="page-heading">
+            <div>
+              <p class="eyebrow">NHÌN LẠI ĐỂ ĐIỀU CHỈNH</p>
+              <h1 id="reports-title">Thống kê</h1>
+              <p class="page-subtitle">So sánh thu chi theo tháng và theo ngày.</p>
+            </div>
+            <label class="month-picker report-month"><span class="sr-only">Chọn tháng thống kê</span><input id="report-month" type="month"></label>
+          </div>
+          <div class="summary-grid report-summary-grid">
+            <article class="summary-card"><div class="card-topline"><span>Thu trong tháng</span><span class="card-icon blue-icon">↓</span></div><strong id="report-income">0k</strong><span class="card-caption" id="report-income-change"></span></article>
+            <article class="summary-card"><div class="card-topline"><span>Chi trong tháng</span><span class="card-icon orange-icon">↑</span></div><strong id="report-expense">0k</strong><span class="card-caption" id="report-expense-change"></span></article>
+            <article class="summary-card"><div class="card-topline"><span>Thu ròng</span><span class="card-icon green-icon">↗</span></div><strong id="report-net">0k</strong><span class="card-caption" id="report-net-change"></span></article>
+          </div>
+          <article class="panel">
+            <div class="panel-heading"><div><h2>So với tháng trước</h2><p class="muted" id="report-period-label"></p></div></div>
+            <div class="comparison-grid" id="month-comparison"></div>
+          </article>
+          <article class="panel reconciliation-history-panel">
+            <div class="panel-heading">
+              <div><h2>Lịch sử đối chiếu số dư</h2><p class="muted">Tổng tiền thực tế và số dư từng ví tại mỗi lần lưu.</p></div>
+              <label class="month-picker"><span class="sr-only">Chọn tháng xem lịch sử đối chiếu</span><input id="reconciliation-history-month" type="month"></label>
+            </div>
+            <div id="reconciliation-history" class="reconciliation-history"></div>
+          </article>
+          <article class="panel daily-comparison-panel">
+            <div class="panel-heading">
+              <div><h2>So sánh theo ngày</h2><p class="muted">Chọn khoảng cách để so sánh thu, chi và thu ròng.</p></div>
+            </div>
+            <div class="daily-comparison-controls">
+              <label class="month-picker"><span class="sr-only">Chọn ngày so sánh</span><input id="comparison-date" type="date"></label>
+              <div class="segmented-control" role="group" aria-label="Khoảng cách ngày so sánh">
+                <button class="filter-button active" data-day-offset="1">1 ngày</button>
+                <button class="filter-button" data-day-offset="2">2 ngày</button>
+                <button class="filter-button" data-day-offset="3">3 ngày</button>
+                <button class="filter-button" data-day-offset="7">1 tuần</button>
+                <button class="filter-button" data-day-offset="month">1 tháng</button>
+              </div>
+            </div>
+            <div class="daily-comparison-grid" id="daily-comparison"></div>
+          </article>
+          <article class="panel">
+            <div class="panel-heading"><div><h2>Khoản chi theo danh mục</h2><p class="muted">Tổng hợp trong tháng đã chọn</p></div></div>
+            <div class="category-report" id="category-report"></div>
+          </article>
+        </section>
+      </main>
+
+      <nav class="mobile-nav" aria-label="Điều hướng chính">
+        <button class="mobile-nav-link active" data-nav="overview"><span aria-hidden="true">⌂</span><small>Tổng quan</small></button>
+        <button class="mobile-nav-link" data-nav="activity"><span aria-hidden="true">↕</span><small>Thu chi</small></button>
+        <button class="mobile-add" data-open-transaction aria-label="Thêm giao dịch">+</button>
+        <button class="mobile-nav-link" data-nav="plans"><span aria-hidden="true">◷</span><small>Kế hoạch</small></button>
+        <button class="mobile-nav-link" data-nav="reports"><span aria-hidden="true">▥</span><small>Thống kê</small></button>
+      </nav>
+    </div>
+
+    <dialog class="app-dialog" id="transaction-dialog">
+      <form id="transaction-form">
+        <div class="dialog-heading"><div><p class="eyebrow">GHI NHẬN GIAO DỊCH</p><h2 id="transaction-dialog-title">Thêm giao dịch</h2></div><button class="close-button" type="button" data-close-dialog aria-label="Đóng">×</button></div>
+        <div class="segmented-control type-control" role="group" aria-label="Loại giao dịch">
+          <button type="button" class="type-button" data-type="income">Khoản thu</button>
+          <button type="button" class="type-button active" data-type="expense">Khoản chi</button>
+          <button type="button" class="type-button" data-type="transfer">Chuyển ví</button>
+          <button type="button" class="type-button" data-type="adjustment">Điều chỉnh</button>
+        </div>
+        <input type="hidden" name="type" value="expense">
+        <label class="field-label">Số tiền
+          <div class="amount-input-wrap"><input name="amount" type="number" inputmode="numeric" min="1" step="1" placeholder="0" required><span>k</span></div>
+        </label>
+        <div class="form-grid" id="transaction-account-fields">
+          <label class="field-label">Ví
+            <select name="accountId" id="transaction-account" required></select>
+          </label>
+          <label class="field-label" id="transaction-category-label">Danh mục
+            <select name="category" id="transaction-category" required></select>
+          </label>
+        </div>
+        <div class="form-grid" id="transfer-account-fields" hidden>
+          <label class="field-label">Chuyển từ ví
+            <select name="fromAccountId" id="transfer-from"></select>
+          </label>
+          <label class="field-label">Chuyển đến ví
+            <select name="toAccountId" id="transfer-to"></select>
+          </label>
+        </div>
+        <label class="field-label">Ngày<input name="date" type="date" required></label>
+        <label class="field-label">Ghi chú <span class="optional">(không bắt buộc)</span>
+          <input name="note" type="text" maxlength="80" placeholder="Ví dụ: Ca sáng, chuyến xe hoặc lý do điều chỉnh">
+        </label>
+        <p class="dialog-error" id="transaction-error" role="alert"></p>
+        <div class="dialog-actions"><button class="button button-secondary" type="button" data-close-dialog>Hủy</button><button class="button button-primary" type="submit">Lưu giao dịch</button></div>
+      </form>
+    </dialog>
+
+    <dialog class="app-dialog" id="plan-dialog">
+      <form id="plan-form">
+        <div class="dialog-heading"><div><p class="eyebrow">KHOẢN TƯƠNG LAI</p><h2 id="plan-dialog-title">Thêm khoản</h2></div><button class="close-button" type="button" data-close-dialog aria-label="Đóng">×</button></div>
+        <div class="segmented-control type-control" role="group" aria-label="Loại khoản dự kiến">
+          <button type="button" class="type-button active" data-kind="payable">Mình cần trả</button>
+          <button type="button" class="type-button" data-kind="receivable">Người khác trả mình</button>
+        </div>
+        <input type="hidden" name="kind" value="payable">
+        <label class="field-label">Tên khoản
+          <input name="title" type="text" maxlength="80" placeholder="Ví dụ: Nợ tiền sửa xe / Mẫn trả tiền" required>
+        </label>
+        <div class="form-grid">
+          <label class="field-label">Số tiền
+            <div class="amount-input-wrap"><input name="amount" type="number" inputmode="numeric" min="1" step="1" placeholder="0" required><span>k</span></div>
+          </label>
+          <label class="field-label">Ngày dự kiến
+            <input name="date" type="date" required>
+          </label>
+        </div>
+        <div id="recurrence-fields">
+          <label class="field-label">Lặp lại
+            <select name="recurrence">
+              <option value="none">Không lặp lại</option>
+              <option value="daily">Hằng ngày</option>
+              <option value="weekly">Hằng tuần</option>
+              <option value="monthly">Hằng tháng</option>
+              <option value="yearly">Hằng năm</option>
+            </select>
+          </label>
+          <label class="field-label" id="recurrence-end-wrap" hidden>Lặp đến hết ngày (không bắt buộc)
+            <input name="repeatUntil" type="date">
+            <span class="field-hint">Để trống, app tạo các kỳ trong 12 tháng tới. Ngày 29–31 sẽ lùi về ngày cuối tháng nếu cần.</span>
+          </label>
+        </div>
+        <p class="recurring-edit-note" id="recurring-edit-note" hidden>Đang sửa riêng kỳ này; các kỳ lặp khác không thay đổi.</p>
+        <p class="dialog-error" id="plan-error" role="alert"></p>
+        <div class="dialog-actions"><button class="button button-secondary" type="button" data-close-dialog>Hủy</button><button class="button button-primary" type="submit">Lưu khoản</button></div>
+      </form>
+    </dialog>
+
+    <dialog class="app-dialog projected-dialog" id="projected-dialog" aria-labelledby="projected-dialog-title">
+      <div class="dialog-heading">
+        <div><p class="eyebrow">CHI TIẾT SỐ DƯ</p><h2 id="projected-dialog-title">Tổng sẽ có gồm những gì?</h2></div>
+        <button class="close-button" type="button" data-close-dialog aria-label="Đóng">×</button>
+      </div>
+      <p class="dialog-description">Tổng hiện có là tiền trong các ví. Tổng sẽ có cộng thêm các khoản dự kiến thu, chưa phải tiền đang cầm.</p>
+      <div id="projected-breakdown-content"></div>
+      <div class="dialog-actions"><button class="button button-secondary" type="button" data-close-dialog>Đóng</button></div>
+    </dialog>
+
+    <dialog class="app-dialog compact-dialog" id="balance-dialog">
+      <form id="balance-form">
+        <div class="dialog-heading"><div><p class="eyebrow">BẮT ĐẦU THEO DÕI</p><h2>Số dư ban đầu từng ví</h2></div><button class="close-button" type="button" data-close-dialog aria-label="Đóng">×</button></div>
+        <p class="dialog-description">Nhập số tiền theo nghìn đồng (k). Ví dụ, nhập 717 nghĩa là 717k (717.000 ₫). Tổng hiện có sẽ là tổng của bốn số dư.</p>
+        <div class="form-grid">
+          <label class="field-label">Tiền mặt<div class="amount-input-wrap"><input name="cash" type="number" inputmode="numeric" min="0" step="1" required><span>k</span></div></label>
+          <label class="field-label">Ví Xanh SM<div class="amount-input-wrap"><input name="xanhsm" type="number" inputmode="numeric" min="0" step="1" required><span>k</span></div></label>
+          <label class="field-label">MoMo<div class="amount-input-wrap"><input name="momo" type="number" inputmode="numeric" min="0" step="1" required><span>k</span></div></label>
+          <label class="field-label">VietinBank<div class="amount-input-wrap"><input name="vietinbank" type="number" inputmode="numeric" min="0" step="1" required><span>k</span></div></label>
+        </div>
+        <label class="field-label">Ngày bắt đầu theo dõi<input name="openingDate" type="date" required></label>
+        <p class="dialog-error" id="balance-error" role="alert"></p>
+        <div class="dialog-actions"><button class="button button-secondary" type="button" data-close-dialog>Hủy</button><button class="button button-primary" type="submit">Lưu số dư</button></div>
+      </form>
+    </dialog>
+
+    <dialog class="app-dialog compact-dialog" id="adjust-dialog">
+      <form id="adjust-form">
+        <div class="dialog-heading"><div><p class="eyebrow">CỘNG / TRỪ SỐ DƯ</p><h2>Điều chỉnh số dư</h2></div><button class="close-button" type="button" data-close-dialog aria-label="Đóng">×</button></div>
+        <p class="dialog-description">Nhập số dương để cộng, số âm để trừ. Điều chỉnh có lịch sử riêng và không tính vào thu chi.</p>
+        <label class="field-label">Ví<select name="accountId" id="adjust-account" required></select></label>
+        <label class="field-label">Số điều chỉnh
+          <div class="amount-input-wrap"><input name="amount" type="number" inputmode="numeric" step="1" placeholder="Ví dụ: 50 hoặc -20" required><span>k</span></div>
+        </label>
+        <label class="field-label">Lý do<input name="note" type="text" maxlength="80" placeholder="Ví dụ: Sai sót khi ghi chép" required></label>
+        <p class="dialog-error" id="adjust-error" role="alert"></p>
+        <div class="dialog-actions"><button class="button button-secondary" type="button" data-close-dialog>Hủy</button><button class="button button-primary" type="submit">Lưu điều chỉnh</button></div>
+      </form>
+    </dialog>
+
+    <dialog class="app-dialog compact-dialog" id="reconcile-dialog">
+      <form id="reconcile-form">
+        <div class="dialog-heading"><div><p class="eyebrow">ĐỐI CHIẾU THỰC TẾ</p><h2>Số dư hiện có trong từng ví</h2></div><button class="close-button" type="button" data-close-dialog aria-label="Đóng">×</button></div>
+        <p class="dialog-description">Nhập số dư đang thấy trong từng ví. App sẽ tạo khoản điều chỉnh cộng/trừ cho phần chênh lệch.</p>
+        <div class="form-grid">
+          <label class="field-label">Tiền mặt<div class="amount-input-wrap"><input name="cash" type="number" inputmode="numeric" min="0" step="1" required><span>k</span></div></label>
+          <label class="field-label">Ví Xanh SM<div class="amount-input-wrap"><input name="xanhsm" type="number" inputmode="numeric" min="0" step="1" required><span>k</span></div></label>
+          <label class="field-label">MoMo<div class="amount-input-wrap"><input name="momo" type="number" inputmode="numeric" min="0" step="1" required><span>k</span></div></label>
+          <label class="field-label">VietinBank<div class="amount-input-wrap"><input name="vietinbank" type="number" inputmode="numeric" min="0" step="1" required><span>k</span></div></label>
+        </div>
+        <div class="reconcile-total"><span>Tổng số dư thực tế</span><strong id="reconcile-total-value">0k</strong></div>
+        <label class="field-label">Ghi chú đối chiếu <span class="optional">(không bắt buộc)</span><input name="note" type="text" maxlength="80" placeholder="Ví dụ: Chốt số dư cuối ngày"></label>
+        <p class="dialog-error" id="reconcile-error" role="alert"></p>
+        <div class="dialog-actions"><button class="button button-secondary" type="button" data-close-dialog>Hủy</button><button class="button button-primary" type="submit">Đối chiếu và lưu</button></div>
+      </form>
+    </dialog>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <script src="./app.js"></script>
+  </body>
+</html>

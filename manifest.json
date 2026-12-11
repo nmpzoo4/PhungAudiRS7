@@ -1,0 +1,19 @@
+{
+  "name": "Dòng tiền - Quản lý thu chi",
+  "short_name": "Dòng tiền",
+  "description": "Theo dõi thu chi mỗi ngày và chủ động lên kế hoạch dòng tiền.",
+  "lang": "vi",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f7f3",
+  "theme_color": "#f6f7f3",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
