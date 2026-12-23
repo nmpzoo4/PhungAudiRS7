@@ -89,6 +89,21 @@ h2 { margin: 0; font-size: 16px; font-weight: 750; letter-spacing: -.3px; }
 .wallet-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 16px; }
 .wallet-balance { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px; border: 1px solid #eff2ef; border-radius: 10px; color: #78837e; font-size: 11px; }
 .wallet-balance strong { color: #344239; font-size: 12px; white-space: nowrap; }
+.daily-goal-panel { margin-bottom: 16px; }
+.daily-goal-form { display: flex; align-items: center; gap: 8px; }
+.daily-goal-form .amount-input-wrap input { width: 118px; min-height: 38px; padding: 0 52px 0 10px; border: 1px solid var(--line); border-radius: 9px; color: #344139; font-size: 12px; }
+.daily-goal-form .amount-input-wrap > span { right: 8px; font-size: 9px; }
+.daily-goal-form .button { min-height: 38px; padding: 0 11px; font-size: 10px; white-space: nowrap; }
+.daily-goal-status { display: grid; gap: 4px; margin-top: 15px; padding: 12px 14px; border-radius: 10px; color: #66746b; background: #f5f7f4; font-size: 11px; line-height: 1.5; }
+.daily-goal-status strong { color: #47574d; font-size: 12px; }
+.daily-goal-status span { color: #78837e; }
+.goal-achieved { color: var(--green-dark) !important; }
+.goal-missed { color: #a33e28 !important; }
+.weekly-flow-note { margin: -4px 0 0; color: var(--muted); font-size: 9px; }
+.weekly-balance-summary { display: grid; gap: 4px; padding: 11px 12px; border-radius: 9px; color: #54675b; background: #f0f7f1; font-size: 10px; line-height: 1.5; }
+.weekly-balance-summary strong { color: var(--green-dark); font-size: 11px; }
+.weekly-balance-summary.negative { color: #8d4b31; background: #fff3eb; }
+.weekly-balance-summary.negative strong { color: #a33e28; }
 .debt-scenarios { display: grid; gap: 6px; margin: -4px 0 11px 47px; }
 .debt-scenario { display: grid; gap: 6px; margin: 0; padding: 9px 10px; border-radius: 8px; color: #52675b; background: #f0f7f1; font-size: 10px; line-height: 1.5; }
 .debt-scenario-title { color: #63736a; font-size: 10px; font-weight: 650; }
@@ -99,6 +114,13 @@ h2 { margin: 0; font-size: 16px; font-weight: 750; letter-spacing: -.3px; }
 .debt-remaining { color: #52675b; font-size: 10px; font-weight: 650; }
 .expected-scenario { color: #5f6470; background: #f3f4f8; }
 .expected-scenario .debt-scenario-title { color: #666477; }
+.debt-incoming-list { display: grid; gap: 5px; }
+.debt-incoming-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 7px; background: rgba(255,255,255,.72); }
+.debt-incoming-person { display: grid; min-width: 0; gap: 2px; }
+.debt-incoming-person strong { overflow: hidden; color: #43564a; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.debt-incoming-person small { color: #78837e; font-size: 9px; }
+.debt-incoming-amount { flex: 0 0 auto; color: var(--green-dark); font-size: 10px; white-space: nowrap; }
+.debt-no-incoming { margin: 0; color: #7a665e; font-size: 10px; line-height: 1.5; }
 .debt-warning .current-scenario, .debt-warning .expected-scenario { color: #90573d; background: #fff3eb; }
 .debt-warning .debt-shortfall { color: #a33e28; }
 .due-prompt { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 5px 8px; padding: 8px; border-radius: 8px; color: #8d5c3c; background: #fff8f1; font-size: 10px; font-weight: 700; }
@@ -232,23 +254,29 @@ h2 { margin: 0; font-size: 16px; font-weight: 750; letter-spacing: -.3px; }
 .full-list .transaction-row:first-child { border-top: 1px solid #f0f2f0; }
 .plan-actions { display: flex; align-items: center; gap: 8px; }
 .plan-actions .button { min-height: 36px; padding: 0 11px; font-size: 10px; white-space: nowrap; }
-.reconciliation-history-panel { margin-top: 16px; }
+.balance-history-panel { margin-top: 16px; }
 .forecast-history-panel { margin-bottom: 16px; }
-.reconciliation-history { max-height: 440px; margin-top: 12px; overflow-y: auto; padding-right: 3px; }
-.reconciliation-history-row { display: grid; grid-template-columns: minmax(150px, 1fr) auto; gap: 9px 15px; padding: 13px 0; border-top: 1px solid #eff2ef; }
-.reconciliation-history-meta { display: grid; gap: 4px; min-width: 0; }
-.reconciliation-history-meta > strong { color: #48574e; font-size: 11px; }
-.reconciliation-history-meta > span { overflow: hidden; color: var(--muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
-.reconciliation-history-total { color: var(--green-dark); font-size: 14px; white-space: nowrap; }
-.reconciliation-wallet-balances { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-.reconciliation-wallet-balances > span { display: flex; justify-content: space-between; gap: 5px; padding: 7px 8px; border-radius: 7px; color: var(--muted); background: #f7f8f6; font-size: 9px; }
-.reconciliation-wallet-balances strong { color: #44524a; font-size: 9px; white-space: nowrap; }
+.balance-history { max-height: 440px; margin-top: 12px; overflow-y: auto; padding-right: 3px; }
+.balance-history-wallet-balances { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.balance-history-wallet-balances > span { display: flex; justify-content: space-between; gap: 5px; padding: 7px 8px; border-radius: 7px; color: var(--muted); background: #f7f8f6; font-size: 9px; }
+.balance-history-wallet-balances strong { color: #44524a; font-size: 9px; white-space: nowrap; }
+.balance-month-summary { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 12px 0; padding: 12px; border-radius: 10px; color: #68756d; background: #f5f7f4; font-size: 10px; }
+.balance-month-summary strong { font-size: 10px; text-align: right; }
+.balance-history-row { display: grid; grid-template-columns: minmax(150px, 1fr) auto; gap: 7px 15px; padding: 13px 0; border-top: 1px solid #eff2ef; }
+.balance-history-meta { display: grid; gap: 4px; min-width: 0; }
+.balance-history-meta > strong { color: #48574e; font-size: 11px; }
+.balance-history-meta > span { overflow: hidden; color: var(--muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.balance-history-total { color: var(--green-dark); font-size: 14px; white-space: nowrap; }
+.balance-history-performance { grid-column: 1 / -1; color: #6d7b72; font-size: 10px; }
+.balance-history-row .balance-history-wallet-balances { grid-column: 1 / -1; }
+.income-category-fill { background: #7d91b7; }
 .transaction-date-group { margin: 19px 0 4px; color: #89938e; font-size: 10px; font-weight: 700; letter-spacing: .3px; }
 .transaction-date-group:first-child { margin-top: 7px; }
 .list-empty { padding: 39px 12px; color: #929b96; text-align: center; font-size: 13px; }
 .plan-summary-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; margin-bottom: 16px; }
 .plan-summary-grid .summary-card { min-height: 112px; }
 .plan-summary-grid .summary-card strong { margin-top: 11px; }
+.plan-logic-note { margin: -4px 0 16px; padding: 11px 13px; border-radius: 9px; color: #64736a; background: #f0f7f1; font-size: 10px; line-height: 1.5; }
 .highlight-card { background: #f0f7f1; border-color: #e7f0e8; }
 .completed-panel { margin-top: 16px; }
 .status-tag { padding: 5px 8px; border-radius: 7px; color: #77837c; background: #f3f5f2; font-size: 9px; font-weight: 600; }
@@ -270,6 +298,14 @@ h2 { margin: 0; font-size: 16px; font-weight: 750; letter-spacing: -.3px; }
 .comparison-item strong { display: block; margin: 9px 0 4px; font-size: 16px; }
 .comparison-item small { color: #89938e; font-size: 10px; line-height: 1.5; }
 .category-report { margin-top: 18px; }
+.category-report-panel { margin-top: 16px; }
+.category-period-controls { display: flex; align-items: center; gap: 8px; }
+.category-period-controls .segmented-control { flex: 0 0 auto; }
+.category-period-controls .filter-button { padding: 7px 9px; }
+.category-report-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; margin-top: 17px; }
+.category-report-columns h3 { margin: 0; color: #53625a; font-size: 12px; }
+.category-report-columns .category-report { margin-top: 8px; }
+.category-report-columns .list-empty { padding: 24px 12px; font-size: 11px; }
 .daily-comparison-panel { margin-top: 16px; }
 .daily-comparison-controls { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 18px; }
 .daily-comparison-controls .segmented-control { flex-wrap: wrap; }
@@ -391,7 +427,13 @@ h2 { margin: 0; font-size: 16px; font-weight: 750; letter-spacing: -.3px; }
   .plan-summary-grid .summary-card strong { font-size: 15px; }
   .plan-actions { flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
   .plan-actions .button { min-height: 33px; padding: 0 8px; font-size: 9px; }
-  .reconciliation-wallet-balances { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .balance-history-wallet-balances { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .daily-goal-panel .panel-heading { align-items: flex-start; flex-direction: column; }
+  .daily-goal-form { width: 100%; }
+  .daily-goal-form .amount-input-wrap { flex: 1; }
+  .daily-goal-form .amount-input-wrap input { width: 100%; }
+  .balance-month-summary { align-items: flex-start; flex-direction: column; }
+  .balance-month-summary strong { text-align: left; }
   .forecast-history-empty { min-height: 220px; padding: 16px; }
   .forecast-history-heading { align-items: flex-start; flex-wrap: wrap; }
   .forecast-history-actions { width: 100%; flex-wrap: wrap; justify-content: space-between; }
@@ -407,10 +449,15 @@ h2 { margin: 0; font-size: 16px; font-weight: 750; letter-spacing: -.3px; }
   .daily-comparison-grid { grid-template-columns: 1fr; gap: 8px; margin-top: 12px; }
   .daily-difference { grid-column: auto; }
   .category-line { grid-template-columns: 80px 1fr auto; gap: 8px; font-size: 10px; }
+  .category-report-panel .panel-heading { align-items: flex-start; flex-direction: column; }
+  .category-period-controls { width: 100%; justify-content: space-between; flex-wrap: wrap; }
+  .category-period-controls .filter-button { padding: 7px 9px; }
+  .category-report-columns { grid-template-columns: 1fr; gap: 12px; }
   .report-summary-grid .summary-card { min-height: 119px; }
   .report-month { align-self: flex-end; }
   .app-dialog { padding: 21px 18px; border-radius: 16px; }
   #transaction-form .type-button { padding: 8px 3px; font-size: 9px; }
+  .transaction-reporting-note { margin-bottom: 14px; font-size: 10px; }
   .toast { bottom: calc(78px + env(safe-area-inset-bottom)); }
 }
 

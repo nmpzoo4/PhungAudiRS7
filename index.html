@@ -33,9 +33,7 @@
           <button class="icon-button" id="restore-button" aria-label="Khôi phục dữ liệu" title="Khôi phục dữ liệu">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m0 0L8 7m4-4 4 4M5 17v3h14v-3"/></svg>
           </button>
-          <button class="icon-button" id="reconcile-open" aria-label="Đối chiếu số dư ví" title="Đối chiếu số dư">↔</button>
-          <button class="icon-button" id="adjust-open" aria-label="Điều chỉnh số dư" title="Điều chỉnh số dư">±</button>
-          <button class="avatar-button" id="balance-settings" aria-label="Cài đặt số dư ban đầu" title="Số dư ban đầu">₫</button>
+          <button class="avatar-button" id="current-balance-open" aria-label="Cập nhật số dư hiện tại" title="Cập nhật số dư">₫</button>
           <input id="restore-input" type="file" accept="application/json,.json" hidden>
         </div>
       </header>
@@ -57,8 +55,8 @@
             <article class="summary-card balance-card">
               <div class="card-topline"><span>Tổng hiện có</span><span class="card-icon green-icon">↗</span></div>
               <strong class="balance-amount" id="current-balance">0k</strong>
-              <span class="card-caption">Tiền đang có trong 4 ví</span>
-              <button class="text-button" id="set-balance-link">Cập nhật số dư ban đầu <span aria-hidden="true">→</span></button>
+              <span class="card-caption" id="current-balance-caption">Chưa cập nhật số dư thực tế</span>
+              <button class="text-button" id="set-balance-link">Cập nhật số dư hôm nay <span aria-hidden="true">→</span></button>
             </article>
             <button type="button" class="summary-card projected-card" id="projected-breakdown-open" aria-haspopup="dialog" aria-controls="projected-dialog">
               <div class="card-topline"><span>Tổng sẽ có</span><span class="card-icon purple-icon">⌁</span></div>
@@ -83,9 +81,22 @@
           <article class="panel wallets-panel">
             <div class="panel-heading">
               <div><h2>Số dư theo ví</h2><p class="muted">Tổng hiện có là tổng số dư của các ví dưới đây.</p></div>
-              <button class="small-link" id="overview-reconcile">Đối chiếu <span aria-hidden="true">→</span></button>
+              <button class="small-link" id="overview-current-balance">Cập nhật số dư <span aria-hidden="true">→</span></button>
             </div>
             <div class="wallet-grid" id="wallet-balances"></div>
+          </article>
+
+          <article class="panel daily-goal-panel">
+            <div class="panel-heading">
+              <div><h2>Mục tiêu tăng số dư mỗi ngày</h2><p class="muted">Đánh giá theo chênh lệch tổng số dư đã lưu, không theo giao dịch thu chi. Mục tiêu mới áp dụng từ lần lưu số dư kế tiếp.</p></div>
+              <form id="daily-goal-form" class="daily-goal-form">
+                <label class="sr-only" for="daily-goal-amount">Mục tiêu tăng số dư mỗi ngày, nghìn đồng</label>
+                <div class="amount-input-wrap"><input id="daily-goal-amount" name="dailyGoal" type="number" inputmode="numeric" min="0" step="1" required><span>k/ngày</span></div>
+                <button class="button button-secondary" type="submit">Lưu mục tiêu</button>
+              </form>
+            </div>
+            <p class="dialog-error" id="daily-goal-error" role="alert"></p>
+            <div class="daily-goal-status" id="daily-goal-status"></div>
           </article>
 
           <div class="content-grid">
@@ -93,7 +104,7 @@
               <div class="panel-heading">
                 <div>
                   <h2>Dòng tiền 7 ngày</h2>
-                  <p class="muted">So sánh khoản thu và chi mỗi ngày</p>
+                  <p class="muted">Giao dịch thu chi được thống kê riêng, không đổi số dư ví</p>
                 </div>
                 <span class="period-pill">7 ngày gần nhất</span>
               </div>
@@ -173,8 +184,9 @@
           <div class="plan-summary-grid">
             <article class="summary-card"><span class="card-caption">Khoản phải trả</span><strong id="payable-total">0k</strong></article>
             <article class="summary-card"><span class="card-caption">Khoản sẽ thu</span><strong id="receivable-total">0k</strong></article>
-            <article class="summary-card highlight-card"><span class="card-caption">Tổng sẽ có nếu thu đủ</span><strong id="planned-total">0k</strong></article>
+            <article class="summary-card highlight-card"><span class="card-caption">Tổng hiện có + khoản sẽ thu</span><strong id="planned-total">0k</strong></article>
           </div>
+          <p class="plan-logic-note">Mỗi ngày đến hạn dùng một dự đoán cộng dồn dựa trên số dư đã lưu gần nhất. Kịch bản “nếu thu” chỉ tính khoản có ngày thu trước ngày phải trả; số cần/ngày là khoản thiếu hiện tại chia cho số ngày còn lại từ hôm nay.</p>
           <article class="panel forecast-history-panel">
             <div class="panel-heading">
               <div><h2>Lịch sử mục tiêu trả nợ</h2><p class="muted">Lưu mỗi ngày để nhớ hôm đó cần dành bao nhiêu cho các mốc đang thiếu tiền.</p></div>
@@ -184,14 +196,14 @@
           </article>
           <article class="panel">
             <div class="panel-heading">
-              <div><h2>Khoản mình cần trả</h2><p class="muted">Đến hạn, xác nhận đã trả để app ngừng nhắc và tính khoản đó.</p></div>
+              <div><h2>Khoản mình cần trả</h2><p class="muted">Đến hạn, xác nhận đã trả để app ngừng nhắc; cập nhật số dư thực tế riêng.</p></div>
               <button class="button button-secondary" data-open-plan data-plan-kind="payable">+ Thêm khoản nợ</button>
             </div>
             <div class="transaction-list full-list" id="all-payables"></div>
           </article>
           <article class="panel completed-panel">
             <div class="panel-heading">
-              <div><h2>Khoản người khác còn nợ</h2><p class="muted">Khi nhận được tiền, ghi giao dịch vào ví rồi đánh dấu đã thu.</p></div>
+              <div><h2>Khoản người khác còn nợ</h2><p class="muted">Khi nhận tiền, ghi giao dịch để thống kê và cập nhật số dư thực tế riêng.</p></div>
               <button class="button button-secondary" data-open-plan data-plan-kind="receivable">+ Thêm khoản sẽ thu</button>
             </div>
             <div class="transaction-list full-list" id="all-receivables"></div>
@@ -220,12 +232,12 @@
             <div class="panel-heading"><div><h2>So với tháng trước</h2><p class="muted" id="report-period-label"></p></div></div>
             <div class="comparison-grid" id="month-comparison"></div>
           </article>
-          <article class="panel reconciliation-history-panel">
+          <article class="panel balance-history-panel">
             <div class="panel-heading">
-              <div><h2>Lịch sử đối chiếu số dư</h2><p class="muted">Tổng tiền thực tế và số dư từng ví tại mỗi lần lưu.</p></div>
-              <label class="month-picker"><span class="sr-only">Chọn tháng xem lịch sử đối chiếu</span><input id="reconciliation-history-month" type="month"></label>
+              <div><h2>Lịch sử số dư</h2><p class="muted">Một bản ghi mỗi ngày; cập nhật lại trong ngày sẽ thay bản ghi ngày đó.</p></div>
+              <label class="month-picker"><span class="sr-only">Chọn tháng xem lịch sử số dư</span><input id="balance-history-month" type="month"></label>
             </div>
-            <div id="reconciliation-history" class="reconciliation-history"></div>
+            <div id="balance-history" class="balance-history"></div>
           </article>
           <article class="panel daily-comparison-panel">
             <div class="panel-heading">
@@ -243,9 +255,22 @@
             </div>
             <div class="daily-comparison-grid" id="daily-comparison"></div>
           </article>
-          <article class="panel">
-            <div class="panel-heading"><div><h2>Khoản chi theo danh mục</h2><p class="muted">Tổng hợp trong tháng đã chọn</p></div></div>
-            <div class="category-report" id="category-report"></div>
+          <article class="panel category-report-panel">
+            <div class="panel-heading">
+              <div><h2>Thu chi theo danh mục</h2><p class="muted" id="category-report-period">Tổng hợp theo khoảng đã chọn · thu chi không đổi số dư ví</p></div>
+              <div class="category-period-controls">
+                <label class="month-picker"><span class="sr-only">Chọn ngày đại diện cho khoảng thống kê</span><input id="category-report-date" type="date"></label>
+                <div class="segmented-control" role="group" aria-label="Khoảng thống kê danh mục">
+                  <button class="filter-button" data-category-period="day">Ngày</button>
+                  <button class="filter-button" data-category-period="week">Tuần</button>
+                  <button class="filter-button active" data-category-period="month">Tháng</button>
+                </div>
+              </div>
+            </div>
+            <div class="category-report-columns">
+              <section><h3>Khoản chi</h3><div class="category-report" id="category-report"></div></section>
+              <section><h3>Khoản thu</h3><div class="category-report" id="income-category-report"></div></section>
+            </div>
           </article>
         </section>
       </main>
@@ -269,6 +294,7 @@
           <button type="button" class="type-button" data-type="adjustment">Điều chỉnh</button>
         </div>
         <input type="hidden" name="type" value="expense">
+        <p class="dialog-description transaction-reporting-note">Giao dịch chỉ dùng để thống kê theo ngày, tháng và danh mục; không làm thay đổi số dư 4 ví. Hãy cập nhật số dư riêng sau khi chốt tiền thực tế.</p>
         <label class="field-label">Số tiền
           <div class="amount-input-wrap"><input name="amount" type="number" inputmode="numeric" min="1" step="1" placeholder="0" required><span>k</span></div>
         </label>
@@ -349,48 +375,17 @@
 
     <dialog class="app-dialog compact-dialog" id="balance-dialog">
       <form id="balance-form">
-        <div class="dialog-heading"><div><p class="eyebrow">BẮT ĐẦU THEO DÕI</p><h2>Số dư ban đầu từng ví</h2></div><button class="close-button" type="button" data-close-dialog aria-label="Đóng">×</button></div>
-        <p class="dialog-description">Nhập số tiền theo nghìn đồng (k). Ví dụ, nhập 717 nghĩa là 717k (717.000 ₫). Tổng hiện có sẽ là tổng của bốn số dư.</p>
+        <div class="dialog-heading"><div><p class="eyebrow">CHỐT SỐ DƯ CUỐI NGÀY</p><h2>Cập nhật số dư hiện tại</h2></div><button class="close-button" type="button" data-close-dialog aria-label="Đóng">×</button></div>
+        <p class="dialog-description">Nhập số tiền thực tế theo nghìn đồng (k). Mỗi ngày chỉ lưu một bản ghi; cập nhật lại hôm nay sẽ thay số dư đã lưu hôm nay, không tạo giao dịch điều chỉnh.</p>
         <div class="form-grid">
           <label class="field-label">Tiền mặt<div class="amount-input-wrap"><input name="cash" type="number" inputmode="numeric" min="0" step="1" required><span>k</span></div></label>
           <label class="field-label">Ví Xanh SM<div class="amount-input-wrap"><input name="xanhsm" type="number" inputmode="numeric" min="0" step="1" required><span>k</span></div></label>
           <label class="field-label">MoMo<div class="amount-input-wrap"><input name="momo" type="number" inputmode="numeric" min="0" step="1" required><span>k</span></div></label>
           <label class="field-label">VietinBank<div class="amount-input-wrap"><input name="vietinbank" type="number" inputmode="numeric" min="0" step="1" required><span>k</span></div></label>
         </div>
-        <label class="field-label">Ngày bắt đầu theo dõi<input name="openingDate" type="date" required></label>
+        <label class="field-label">Ghi chú <span class="optional">(không bắt buộc)</span><input name="note" type="text" maxlength="80" placeholder="Ví dụ: chốt sau ca tối"></label>
         <p class="dialog-error" id="balance-error" role="alert"></p>
         <div class="dialog-actions"><button class="button button-secondary" type="button" data-close-dialog>Hủy</button><button class="button button-primary" type="submit">Lưu số dư</button></div>
-      </form>
-    </dialog>
-
-    <dialog class="app-dialog compact-dialog" id="adjust-dialog">
-      <form id="adjust-form">
-        <div class="dialog-heading"><div><p class="eyebrow">CỘNG / TRỪ SỐ DƯ</p><h2>Điều chỉnh số dư</h2></div><button class="close-button" type="button" data-close-dialog aria-label="Đóng">×</button></div>
-        <p class="dialog-description">Nhập số dương để cộng, số âm để trừ. Điều chỉnh có lịch sử riêng và không tính vào thu chi.</p>
-        <label class="field-label">Ví<select name="accountId" id="adjust-account" required></select></label>
-        <label class="field-label">Số điều chỉnh
-          <div class="amount-input-wrap"><input name="amount" type="number" inputmode="numeric" step="1" placeholder="Ví dụ: 50 hoặc -20" required><span>k</span></div>
-        </label>
-        <label class="field-label">Lý do<input name="note" type="text" maxlength="80" placeholder="Ví dụ: Sai sót khi ghi chép" required></label>
-        <p class="dialog-error" id="adjust-error" role="alert"></p>
-        <div class="dialog-actions"><button class="button button-secondary" type="button" data-close-dialog>Hủy</button><button class="button button-primary" type="submit">Lưu điều chỉnh</button></div>
-      </form>
-    </dialog>
-
-    <dialog class="app-dialog compact-dialog" id="reconcile-dialog">
-      <form id="reconcile-form">
-        <div class="dialog-heading"><div><p class="eyebrow">ĐỐI CHIẾU THỰC TẾ</p><h2>Số dư hiện có trong từng ví</h2></div><button class="close-button" type="button" data-close-dialog aria-label="Đóng">×</button></div>
-        <p class="dialog-description">Nhập số dư đang thấy trong từng ví. App sẽ tạo khoản điều chỉnh cộng/trừ cho phần chênh lệch.</p>
-        <div class="form-grid">
-          <label class="field-label">Tiền mặt<div class="amount-input-wrap"><input name="cash" type="number" inputmode="numeric" min="0" step="1" required><span>k</span></div></label>
-          <label class="field-label">Ví Xanh SM<div class="amount-input-wrap"><input name="xanhsm" type="number" inputmode="numeric" min="0" step="1" required><span>k</span></div></label>
-          <label class="field-label">MoMo<div class="amount-input-wrap"><input name="momo" type="number" inputmode="numeric" min="0" step="1" required><span>k</span></div></label>
-          <label class="field-label">VietinBank<div class="amount-input-wrap"><input name="vietinbank" type="number" inputmode="numeric" min="0" step="1" required><span>k</span></div></label>
-        </div>
-        <div class="reconcile-total"><span>Tổng số dư thực tế</span><strong id="reconcile-total-value">0k</strong></div>
-        <label class="field-label">Ghi chú đối chiếu <span class="optional">(không bắt buộc)</span><input name="note" type="text" maxlength="80" placeholder="Ví dụ: Chốt số dư cuối ngày"></label>
-        <p class="dialog-error" id="reconcile-error" role="alert"></p>
-        <div class="dialog-actions"><button class="button button-secondary" type="button" data-close-dialog>Hủy</button><button class="button button-primary" type="submit">Đối chiếu và lưu</button></div>
       </form>
     </dialog>
 

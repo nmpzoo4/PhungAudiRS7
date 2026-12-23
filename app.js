@@ -8,23 +8,25 @@ const ACCOUNTS = [
   { id: "vietinbank", name: "VietinBank" }
 ];
 const CATEGORIES = {
-  income: ["Xanh SM", "Tip", "Lương", "Thưởng", "Kinh doanh", "Khác"],
-  expense: ["Ăn uống", "Sinh hoạt", "Di chuyển", "Nhà ở", "Sức khỏe", "Mua sắm", "Trả nợ", "Khác"]
+  income: ["Chạy Xanh SM", "Tiền nợ", "Tiền may mắn", "Tip", "Lương", "Thưởng", "Kinh doanh", "Khác"],
+  expense: ["Ăn uống", "Sinh hoạt", "Di chuyển", "Nhà ở", "Sức khỏe", "Mua sắm", "Mua đồ", "Độ xe", "Trả nợ", "Khác"]
 };
 const CATEGORY_ICONS = {
-  "Xanh SM": "🚗", "Tip": "✦", "Lương": "▤", "Thưởng": "✧", "Kinh doanh": "◈",
+  "Chạy Xanh SM": "🚗", "Tiền nợ": "↙", "Tiền may mắn": "✧", "Tip": "✦", "Lương": "▤", "Thưởng": "✧", "Kinh doanh": "◈",
   "Ăn uống": "☕", "Sinh hoạt": "⌂", "Di chuyển": "↗", "Nhà ở": "⌂",
-  "Sức khỏe": "✚", "Mua sắm": "◉", "Trả nợ": "↘", "Khác": "•"
+  "Sức khỏe": "✚", "Mua sắm": "◉", "Mua đồ": "◉", "Độ xe": "⚙", "Trả nợ": "↘", "Khác": "•"
 };
 const RECURRENCE_LABELS = { daily: "hằng ngày", weekly: "hằng tuần", monthly: "hằng tháng", yearly: "hằng năm" };
 const numberFormat = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 0 });
 const today = localDateString(new Date());
+let needsMigration = false;
 let state = loadState();
 let activeFilter = "all";
 let activeDayOffset = 1;
 let activeForecastDueDate = "";
 let activeForecastMonth = "";
-let activeReconciliationMonth = "";
+let activeBalanceHistoryMonth = "";
+let activeCategoryPeriod = "month";
 let toastTimer;
 
 function localDateString(date) {
@@ -90,15 +92,14 @@ function escapeHtml(value) {
 
 function emptyState() {
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     initialized: false,
-    openingDate: today,
-    openingBalances: { cash: 0, xanhsm: 0, momo: 0, vietinbank: 0 },
+    dailyBalanceGoal: 0,
+    balanceSnapshots: [],
     transactions: [],
     receivables: [],
     payables: [],
     forecastSnapshots: [],
-    reconciliationHistory: [],
     recurrenceSeries: []
   };
 }
@@ -260,15 +261,57 @@ function validReconciliation(item) {
     && typeof item.note === "string";
 }
 
+function validBalanceSnapshot(item) {
+  return item && typeof item.id === "string" && isValidDateString(item.date)
+    && typeof item.savedAt === "string" && !Number.isNaN(Date.parse(item.savedAt))
+    && item.balances && ACCOUNTS.every(account =>
+      Number.isSafeInteger(Number(item.balances[account.id])))
+    && Number.isSafeInteger(Number(item.total))
+    && Number(item.total) === ACCOUNTS.reduce((sum, account) => sum + Number(item.balances[account.id]), 0)
+    && Number.isSafeInteger(Number(item.dailyGoal)) && Number(item.dailyGoal) >= 0
+    && typeof item.note === "string";
+}
+
+function mapLegacyCategory(item) {
+  return item.category === "Xanh SM" ? { ...item, category: "Chạy Xanh SM" } : item;
+}
+
+function legacyBalances(openingBalances, openingDate, transactions) {
+  const balances = Object.fromEntries(ACCOUNTS.map(account => [account.id, Number(openingBalances[account.id])]));
+  transactions.forEach(item => {
+    if (item.date < openingDate || item.date > today) return;
+    if (item.type === "income") balances[item.accountId] += Number(item.amount);
+    if (item.type === "expense") balances[item.accountId] -= Number(item.amount);
+    if (item.type === "adjustment") balances[item.accountId] += Number(item.amount);
+    if (item.type === "transfer") {
+      balances[item.fromAccountId] -= Number(item.amount);
+      balances[item.toAccountId] += Number(item.amount);
+    }
+  });
+  return balances;
+}
+
+function makeBalanceSnapshot(date, balances, note, dailyGoal = 0, savedAt = new Date().toISOString()) {
+  return {
+    id: createId(),
+    date,
+    savedAt,
+    balances,
+    total: ACCOUNTS.reduce((sum, account) => sum + Number(balances[account.id]), 0),
+    dailyGoal,
+    note
+  };
+}
+
 function migrateLegacyState(parsed) {
   const migrated = emptyState();
   migrated.initialized = true;
-  migrated.openingDate = isValidDateString(parsed.openingDate) ? parsed.openingDate : today;
-  migrated.openingBalances.cash = Number.isSafeInteger(Number(parsed.openingBalance)) ? Number(parsed.openingBalance) : 0;
+  const openingDate = isValidDateString(parsed.openingDate) ? parsed.openingDate : today;
+  const openingBalances = { cash: Number.isSafeInteger(Number(parsed.openingBalance)) ? Number(parsed.openingBalance) : 0, xanhsm: 0, momo: 0, vietinbank: 0 };
   migrated.transactions = (Array.isArray(parsed.transactions) ? parsed.transactions : [])
     .filter(item => item && typeof item.id === "string" && ["income", "expense"].includes(item.type)
       && Number.isSafeInteger(Number(item.amount)) && Number(item.amount) > 0 && isValidDateString(item.date))
-    .map(item => ({ ...item, accountId: "cash" }));
+    .map(item => mapLegacyCategory({ ...item, accountId: "cash" }));
   (Array.isArray(parsed.plans) ? parsed.plans : []).forEach(item => {
     if (!item || typeof item.id !== "string" || !["income", "expense"].includes(item.type)
       || !Number.isSafeInteger(Number(item.amount)) || Number(item.amount) <= 0 || !isValidDateString(item.date)) return;
@@ -284,7 +327,98 @@ function migrateLegacyState(parsed) {
       });
     }
   });
+  const currentBalances = legacyBalances(openingBalances, openingDate, migrated.transactions);
+  migrated.balanceSnapshots = [makeBalanceSnapshot(today, currentBalances, "Số dư khi chuyển phiên bản")];
   return migrated;
+}
+
+function migrateV2State(parsed) {
+  if (!isValidDateString(parsed.openingDate) || !parsed.openingBalances
+    || !Array.isArray(parsed.transactions) || !Array.isArray(parsed.receivables) || !Array.isArray(parsed.payables)
+    || (parsed.forecastSnapshots !== undefined && !Array.isArray(parsed.forecastSnapshots))
+    || (parsed.reconciliationHistory !== undefined && !Array.isArray(parsed.reconciliationHistory))
+    || (parsed.recurrenceSeries !== undefined && !Array.isArray(parsed.recurrenceSeries))) {
+    throw new Error("Dữ liệu phiên bản cũ không đầy đủ.");
+  }
+  const forecastSnapshots = parsed.forecastSnapshots || [];
+  const reconciliationHistory = parsed.reconciliationHistory || [];
+  const recurrenceSeries = parsed.recurrenceSeries || [];
+  const openingBalances = {};
+  ACCOUNTS.forEach(account => {
+    const amount = Number(parsed.openingBalances[account.id]);
+    if (!Number.isSafeInteger(amount) || amount < 0) throw new Error(`Số dư ${account.name} không hợp lệ.`);
+    openingBalances[account.id] = amount;
+  });
+  if (!parsed.transactions.every(validTransaction)
+    || !parsed.receivables.every(item => validObligation(item, "receivable"))
+    || !parsed.payables.every(item => validObligation(item, "payable"))
+    || !forecastSnapshots.every(validForecastSnapshot)
+    || !reconciliationHistory.every(validReconciliation)
+    || !recurrenceSeries.every(validRecurrenceSeries)
+    || !validRecurringLinks(recurrenceSeries, parsed.payables, parsed.receivables)) {
+    throw new Error("Một hoặc nhiều mục trong dữ liệu cũ không hợp lệ.");
+  }
+
+  const migrated = emptyState();
+  const snapshotsByDate = new Map();
+  reconciliationHistory.forEach(item => {
+    const snapshot = {
+      ...item,
+      balances: { ...item.balances },
+      dailyGoal: 0
+    };
+    const existing = snapshotsByDate.get(item.date);
+    if (!existing || item.savedAt > existing.savedAt) snapshotsByDate.set(item.date, snapshot);
+  });
+  const currentBalances = legacyBalances(openingBalances, parsed.openingDate, parsed.transactions);
+  const todaySnapshot = snapshotsByDate.get(today);
+  snapshotsByDate.set(today, makeBalanceSnapshot(
+    today,
+    currentBalances,
+    todaySnapshot ? todaySnapshot.note : "Số dư khi chuyển phiên bản",
+    0,
+    todaySnapshot ? todaySnapshot.savedAt : new Date().toISOString()
+  ));
+  migrated.initialized = parsed.initialized !== false || snapshotsByDate.size > 0;
+  migrated.dailyBalanceGoal = 0;
+  migrated.balanceSnapshots = [...snapshotsByDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+  migrated.transactions = parsed.transactions.map(mapLegacyCategory);
+  migrated.receivables = parsed.receivables;
+  migrated.payables = parsed.payables;
+  migrated.forecastSnapshots = forecastSnapshots;
+  migrated.recurrenceSeries = recurrenceSeries;
+  return migrated;
+}
+
+function normalizeV3State(data) {
+  if (!Array.isArray(data.balanceSnapshots) || !Array.isArray(data.transactions)
+    || !Array.isArray(data.receivables) || !Array.isArray(data.payables)
+    || !Array.isArray(data.forecastSnapshots) || !Array.isArray(data.recurrenceSeries)
+    || !Number.isSafeInteger(Number(data.dailyBalanceGoal)) || Number(data.dailyBalanceGoal) < 0) {
+    throw new Error("Dữ liệu đã lưu không đầy đủ.");
+  }
+  const snapshotDates = data.balanceSnapshots.map(item => item.date);
+  if (!data.balanceSnapshots.every(validBalanceSnapshot)
+    || new Set(snapshotDates).size !== snapshotDates.length
+    || !data.transactions.every(validTransaction)
+    || !data.receivables.every(item => validObligation(item, "receivable"))
+    || !data.payables.every(item => validObligation(item, "payable"))
+    || !data.forecastSnapshots.every(validForecastSnapshot)
+    || !data.recurrenceSeries.every(validRecurrenceSeries)
+    || !validRecurringLinks(data.recurrenceSeries, data.payables, data.receivables)) {
+    throw new Error("Một hoặc nhiều mục đã lưu không hợp lệ.");
+  }
+  return {
+    schemaVersion: 3,
+    initialized: data.initialized !== false,
+    dailyBalanceGoal: Number(data.dailyBalanceGoal),
+    balanceSnapshots: data.balanceSnapshots,
+    transactions: data.transactions,
+    receivables: data.receivables,
+    payables: data.payables,
+    forecastSnapshots: data.forecastSnapshots,
+    recurrenceSeries: data.recurrenceSeries
+  };
 }
 
 function loadState() {
@@ -295,44 +429,10 @@ function loadState() {
     if (!stored) return empty;
     const parsed = JSON.parse(stored);
     if (!parsed || typeof parsed !== "object") throw new Error("Dữ liệu không đúng định dạng.");
-    if (parsed.schemaVersion !== 2) return migrateLegacyState(parsed);
-    if (!isValidDateString(parsed.openingDate) || !parsed.openingBalances
-      || !Array.isArray(parsed.transactions) || !Array.isArray(parsed.receivables) || !Array.isArray(parsed.payables)
-      || (parsed.forecastSnapshots !== undefined && !Array.isArray(parsed.forecastSnapshots))
-      || (parsed.reconciliationHistory !== undefined && !Array.isArray(parsed.reconciliationHistory))
-      || (parsed.recurrenceSeries !== undefined && !Array.isArray(parsed.recurrenceSeries))) {
-      throw new Error("Dữ liệu đã lưu không đầy đủ.");
-    }
-    const forecastSnapshots = parsed.forecastSnapshots || [];
-    const reconciliationHistory = parsed.reconciliationHistory || [];
-    const recurrenceSeries = parsed.recurrenceSeries || [];
-    const openingBalances = {};
-    ACCOUNTS.forEach(account => {
-      const amount = Number(parsed.openingBalances[account.id]);
-      if (!Number.isSafeInteger(amount) || amount < 0) throw new Error(`Số dư ${account.name} không hợp lệ.`);
-      openingBalances[account.id] = amount;
-    });
-    if (!parsed.transactions.every(validTransaction)
-      || !parsed.receivables.every(item => validObligation(item, "receivable"))
-      || !parsed.payables.every(item => validObligation(item, "payable"))
-      || !forecastSnapshots.every(validForecastSnapshot)
-      || !reconciliationHistory.every(validReconciliation)
-      || !recurrenceSeries.every(validRecurrenceSeries)
-      || !validRecurringLinks(recurrenceSeries, parsed.payables, parsed.receivables)) {
-      throw new Error("Một hoặc nhiều giao dịch đã lưu không hợp lệ.");
-    }
-    return {
-      schemaVersion: 2,
-      initialized: parsed.initialized !== false,
-      openingDate: parsed.openingDate,
-      openingBalances,
-      transactions: parsed.transactions,
-      receivables: parsed.receivables,
-      payables: parsed.payables,
-      forecastSnapshots,
-      reconciliationHistory,
-      recurrenceSeries
-    };
+    if (parsed.schemaVersion === 3) return normalizeV3State(parsed);
+    const migrated = parsed.schemaVersion === 2 ? migrateV2State(parsed) : migrateLegacyState(parsed);
+    needsMigration = true;
+    return migrated;
   } catch (error) {
     console.error("Không thể đọc dữ liệu đã lưu:", error);
     setTimeout(() => alert("Không thể đọc dữ liệu đã lưu. Hãy sao lưu hoặc khôi phục từ tệp JSON trước khi tiếp tục."), 0);
@@ -342,9 +442,10 @@ function loadState() {
 
 function saveState() {
   try {
-    const next = { ...state, schemaVersion: 2, initialized: true };
+    const next = { ...state, schemaVersion: 3, initialized: true };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
     state = next;
+    needsMigration = false;
     return true;
   } catch (error) {
     console.error("Không thể lưu dữ liệu:", error);
@@ -357,19 +458,17 @@ function accountName(id) {
   return ACCOUNTS.find(account => account.id === id)?.name || "Ví";
 }
 
+function getLatestBalanceSnapshot(beforeDate = null) {
+  return [...state.balanceSnapshots]
+    .filter(item => !beforeDate || item.date < beforeDate)
+    .sort((a, b) => b.date.localeCompare(a.date))[0] || null;
+}
+
 function getAccountBalances() {
-  const balances = Object.fromEntries(ACCOUNTS.map(account => [account.id, Number(state.openingBalances[account.id])]));
-  state.transactions.forEach(item => {
-    if (item.date < state.openingDate || item.date > today) return;
-    if (item.type === "income") balances[item.accountId] += Number(item.amount);
-    if (item.type === "expense") balances[item.accountId] -= Number(item.amount);
-    if (item.type === "adjustment") balances[item.accountId] += Number(item.amount);
-    if (item.type === "transfer") {
-      balances[item.fromAccountId] -= Number(item.amount);
-      balances[item.toAccountId] += Number(item.amount);
-    }
-  });
-  return balances;
+  const latest = getLatestBalanceSnapshot();
+  return latest
+    ? { ...latest.balances }
+    : Object.fromEntries(ACCOUNTS.map(account => [account.id, 0]));
 }
 
 function getCurrentTotal() {
@@ -399,7 +498,7 @@ function getPayableAnalysis(item) {
     payable.status === "pending" && payable.date <= effectiveDue
   );
   const cumulativePayableTotal = payablesThroughDue.reduce((sum, payable) => sum + Number(payable.amount), 0);
-  const incoming = getPendingReceivables(effectiveDue);
+  const incoming = getPendingReceivables().filter(receivable => receivable.date < effectiveDue);
   const expectedTotal = currentTotal + incoming.reduce((sum, receivable) => sum + Number(receivable.amount), 0);
   const currentShortfall = Math.max(0, cumulativePayableTotal - currentTotal);
   const expectedShortfall = Math.max(0, cumulativePayableTotal - expectedTotal);
@@ -407,6 +506,7 @@ function getPayableAnalysis(item) {
   return {
     currentTotal,
     expectedTotal,
+    incomingReceivables: incoming,
     cumulativePayableTotal,
     cumulativePayableCount: payablesThroughDue.length,
     effectiveDue,
@@ -520,14 +620,23 @@ function payableScenarios(analysis) {
          ? `Cần để dành ${money(analysis.expectedDaily)}/ngày · ${analysis.daysUntilDue} ngày từ hôm nay`
          : "Cần bổ sung ngay"}</span>`
     : `<strong class="debt-covered">Đủ tiền</strong><span class="debt-remaining">Còn dư ${money(analysis.expectedTotal - analysis.cumulativePayableTotal)} nếu thu được khoản đã hẹn</span>`;
+  const incomingDetails = analysis.incomingReceivables.length
+    ? `<div class="debt-incoming-list">
+        ${analysis.incomingReceivables.map(receivable => `<div class="debt-incoming-item">
+          <span class="debt-incoming-person"><strong>${escapeHtml(receivable.title)}</strong><small>Ngày thu dự kiến ${dateLabel(receivable.date)}</small></span>
+          <strong class="debt-incoming-amount">+${money(receivable.amount)}</strong>
+        </div>`).join("")}
+      </div>
+      <div class="debt-result">${expectedResult}</div>`
+    : `<p class="debt-no-incoming">Không có khoản sẽ thu trước hạn này; số thiếu không giảm so với kịch bản chỉ dùng tiền hiện có.</p>`;
   return `<div class="debt-scenarios">
     <div class="debt-scenario current-scenario">
       <span class="debt-scenario-title">${escapeHtml(cumulativeLabel)} · chưa tính khoản sẽ thu</span>
       <div class="debt-result">${currentResult}</div>
     </div>
     <div class="debt-scenario expected-scenario">
-      <span class="debt-scenario-title">${escapeHtml(cumulativeLabel)} · nếu thu được khoản đã hẹn trước hạn</span>
-      <div class="debt-result">${expectedResult}</div>
+      <span class="debt-scenario-title">${escapeHtml(cumulativeLabel)} · khoản thu có thể nhận trước hạn</span>
+      ${incomingDetails}
     </div>
   </div>`;
 }
@@ -580,8 +689,12 @@ function renderOverview() {
   const tipsMonth = sumTransactions(state.transactions, "income", monthStartDate, today, "Tip");
   const tipsToday = sumTransactions(state.transactions, "income", today, today, "Tip");
   const receivablesTotal = getPendingReceivables().reduce((sum, item) => sum + Number(item.amount), 0);
+  const latestBalanceSnapshot = getLatestBalanceSnapshot();
 
   document.querySelector("#current-balance").textContent = money(current);
+  document.querySelector("#current-balance-caption").textContent = latestBalanceSnapshot
+    ? `4 ví · cập nhật ${latestBalanceSnapshot.date === today ? "hôm nay" : dateLabel(latestBalanceSnapshot.date)}`
+    : "Chưa cập nhật số dư thực tế";
   document.querySelector("#projected-balance").textContent = money(projected);
   document.querySelector("#projected-caption").textContent = receivablesTotal > 0
     ? `Gồm ${money(receivablesTotal)} dự kiến thu; chưa tính vào hiện có`
@@ -593,6 +706,7 @@ function renderOverview() {
   document.querySelector("#wallet-balances").innerHTML = ACCOUNTS.map(account =>
     `<div class="wallet-balance"><span>${escapeHtml(account.name)}</span><strong>${money(balances[account.id])}</strong></div>`
   ).join("");
+  renderDailyBalanceGoal();
 
   const pendingPayables = state.payables.filter(item => item.status === "pending").sort((a, b) => a.date.localeCompare(b.date));
   document.querySelector("#forecast-status").textContent = pendingPayables.length
@@ -615,6 +729,64 @@ function renderOverview() {
     ? recent.map(item => transactionRow(item)).join("")
     : emptyMessage("Chưa có giao dịch nào. Bắt đầu bằng cách ghi lại khoản thu hoặc chi đầu tiên.");
   renderWeeklyChart();
+}
+
+function getSnapshotPerformance(snapshot, previous) {
+  if (!previous) return null;
+  const days = Math.max(1, daysBetween(previous.date, snapshot.date));
+  const change = snapshot.total - previous.total;
+  const target = Number(snapshot.dailyGoal) * days;
+  return { days, change, target, difference: change - target };
+}
+
+function renderDailyBalanceGoal() {
+  const form = document.querySelector("#daily-goal-form");
+  form.elements.dailyGoal.value = state.dailyBalanceGoal;
+  const latest = getLatestBalanceSnapshot();
+  const status = document.querySelector("#daily-goal-status");
+  if (!latest) {
+    status.innerHTML = `<strong>Chưa có số dư được lưu</strong><span>Hãy cập nhật số dư cuối ngày để bắt đầu theo dõi tiến độ.</span>`;
+    return;
+  }
+  if (latest.date !== today) {
+    status.innerHTML = `<strong>Chưa cập nhật số dư hôm nay</strong><span>Lần lưu gần nhất ${dateLabel(latest.date)} · tổng ${money(latest.total)}.</span>`;
+    return;
+  }
+  const previous = getLatestBalanceSnapshot(today);
+  const performance = getSnapshotPerformance(latest, previous);
+  if (!performance) {
+    status.innerHTML = `<strong>Đã lưu ${money(latest.total)} hôm nay</strong><span>Cần số dư của một ngày trước đó để so sánh tiến độ.</span>`;
+    return;
+  }
+  const changeLabel = `${performance.change >= 0 ? "+" : "−"}${money(Math.abs(performance.change))}`;
+  if (performance.target === 0) {
+    status.innerHTML = `<strong>Biến động số dư: ${changeLabel}</strong><span>So với ${dateLabel(previous.date)} · chưa đặt mục tiêu/ngày.</span>`;
+    return;
+  }
+  const achieved = performance.difference >= 0;
+  const differenceLabel = `${performance.difference >= 0 ? "+" : "−"}${money(Math.abs(performance.difference))}`;
+  status.innerHTML = `<strong class="${achieved ? "goal-achieved" : "goal-missed"}">${achieved ? "Đạt mục tiêu" : "Chưa đạt mục tiêu"} · ${achieved ? "dư" : "thiếu"} ${differenceLabel}</strong>
+    <span>Biến động ${changeLabel} trong ${performance.days} ngày · mục tiêu ${money(performance.target)}/${performance.days} ngày, so với ${dateLabel(previous.date)}.</span>`;
+}
+
+function renderWeeklyBalanceSummary() {
+  const start = shiftDate(today, -6);
+  const current = state.balanceSnapshots
+    .filter(item => item.date >= start && item.date <= today)
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .slice(-1)[0];
+  if (!current) {
+    return `<div class="weekly-balance-summary"><strong>Biến động số dư 7 ngày</strong><span>Chưa có lần cập nhật số dư trong 7 ngày gần nhất.</span></div>`;
+  }
+  const previous = getLatestBalanceSnapshot(start);
+  if (!previous) {
+    return `<div class="weekly-balance-summary"><strong>Biến động số dư 7 ngày</strong><span>Đã lưu ${money(current.total)} ngày ${dateLabel(current.date)}; chưa có số dư trước khoảng này để so sánh.</span></div>`;
+  }
+  const difference = current.total - previous.total;
+  return `<div class="weekly-balance-summary ${difference < 0 ? "negative" : ""}">
+    <strong>Biến động số dư 7 ngày</strong>
+    <span>${difference >= 0 ? "+" : "−"}${money(Math.abs(difference))} · từ ${money(previous.total)} (${dateLabel(previous.date)}) đến ${money(current.total)} (${dateLabel(current.date)}).</span>
+  </div>`;
 }
 
 function openProjectedBreakdown() {
@@ -669,40 +841,18 @@ function renderWeeklyChart() {
   const weeklyIncome = amounts.reduce((sum, item) => sum + item.income, 0);
   const weeklyExpense = amounts.reduce((sum, item) => sum + item.expense, 0);
   const averageDailyNet = Math.round((weeklyIncome - weeklyExpense) / amounts.length);
-  const nearestPayable = state.payables
-    .filter(item => item.status === "pending")
-    .sort((a, b) => a.date.localeCompare(b.date))[0];
-  let targetSummary = `<div class="weekly-target-card"><span>Chưa có khoản phải trả sắp tới để lập mục tiêu.</span></div>`;
-  if (nearestPayable) {
-    const analysis = getPayableAnalysis(nearestPayable);
-    const targetComparison = analysis.expectedShortfall > 0
-      ? averageDailyNet >= analysis.expectedDaily
-        ? "Thu ròng bình quân 7 ngày đang đạt mục tiêu."
-        : `Thu ròng bình quân 7 ngày thấp hơn mục tiêu ${money(analysis.expectedDaily - averageDailyNet)}/ngày.`
-      : "Nếu nhận khoản đã hẹn trước hạn, số dư hiện đủ cho khoản phải trả.";
-    targetSummary = `<div class="weekly-target-card ${analysis.expectedShortfall > 0 ? "weekly-target-warning" : ""}">
-      <div class="weekly-target-heading">
-        <span>Mục tiêu đến hạn gần nhất · ${dateLabel(analysis.effectiveDue)}</span>
-        <strong>${analysis.expectedShortfall > 0 ? `Thiếu ${money(analysis.expectedShortfall)}` : "Đủ tiền nếu thu khoản đã hẹn"}</strong>
-      </div>
-      <div class="weekly-target-result">
-        <strong>${analysis.expectedShortfall > 0 ? `${money(analysis.expectedDaily)}/ngày` : "0k/ngày"}</strong>
-        <span>${analysis.daysUntilDue} ngày từ hôm nay · đã tính khoản thu trước hạn</span>
-      </div>
-      <p>${escapeHtml(targetComparison)}</p>
-    </div>`;
-  }
   document.querySelector("#weekly-summary").innerHTML = `
     <div class="weekly-summary-heading">
       <strong>Tổng kết 7 ngày</strong>
-      <span>Thu ròng TB: <strong>${money(averageDailyNet)}/ngày</strong></span>
+      <span>Thu ròng giao dịch TB: <strong>${money(averageDailyNet)}/ngày</strong></span>
     </div>
     <div class="weekly-summary-metrics">
       <div><span>Thu</span><strong>${money(weeklyIncome)}</strong></div>
       <div><span>Chi</span><strong>${money(weeklyExpense)}</strong></div>
       <div><span>Thu ròng</span><strong>${money(weeklyIncome - weeklyExpense)}</strong></div>
     </div>
-    ${targetSummary}`;
+    <p class="weekly-flow-note">Thu/chi là số liệu báo cáo riêng, không làm thay đổi số dư ví.</p>
+    ${renderWeeklyBalanceSummary()}`;
   renderForecastHistory();
 }
 
@@ -713,7 +863,7 @@ function renderForecastHistory() {
   if (snapshots.length === 0) {
     container.innerHTML = `<div class="forecast-history-empty">
       <strong>Chưa có lần lưu dự đoán nào</strong>
-      <span>Thêm khoản phải trả, rồi bấm “Lưu dự đoán hôm nay”. Lưu lại sau khi thu chi thay đổi để so sánh từng ngày.</span>
+      <span>Thêm khoản phải trả, cập nhật số dư rồi bấm “Lưu dự đoán hôm nay” để lưu mốc so sánh.</span>
     </div>`;
     return;
   }
@@ -732,7 +882,7 @@ function renderForecastHistory() {
       </div>
       <div class="forecast-history-empty">
         <strong>Chưa có lần lưu trong ${monthLabel(activeForecastMonth)}</strong>
-        <span>Lưu dự đoán sau khi cập nhật thu chi để bắt đầu theo dõi tháng này.</span>
+        <span>Lưu dự đoán sau khi cập nhật số dư để bắt đầu theo dõi tháng này.</span>
       </div>`;
     return;
   }
@@ -895,31 +1045,44 @@ function renderActivity() {
   }).join("");
 }
 
-function renderReconciliationHistory() {
-  const allHistory = [...state.reconciliationHistory];
-  if (!activeReconciliationMonth) {
+function renderBalanceHistory() {
+  const allHistory = [...state.balanceSnapshots].sort((a, b) => a.date.localeCompare(b.date));
+  if (!activeBalanceHistoryMonth) {
     const availableMonths = [...new Set(allHistory.map(item => monthKey(item.date)))].sort();
-    activeReconciliationMonth = availableMonths.includes(monthKey(today))
+    activeBalanceHistoryMonth = availableMonths.includes(monthKey(today))
       ? monthKey(today)
       : availableMonths[availableMonths.length - 1] || monthKey(today);
   }
-  document.querySelector("#reconciliation-history-month").value = activeReconciliationMonth;
+  document.querySelector("#balance-history-month").value = activeBalanceHistoryMonth;
   const history = allHistory
-    .filter(item => monthKey(item.date) === activeReconciliationMonth)
-    .sort((a, b) => b.savedAt.localeCompare(a.savedAt));
-  document.querySelector("#reconciliation-history").innerHTML = history.length
-    ? history.map(item => {
+    .filter(item => monthKey(item.date) === activeBalanceHistoryMonth)
+    .sort((a, b) => b.date.localeCompare(a.date));
+  const prior = allHistory.filter(item => item.date < monthStart(activeBalanceHistoryMonth)).slice(-1)[0];
+  const latest = history[0];
+  const monthChange = latest && prior ? latest.total - prior.total : null;
+  const summary = latest
+    ? `<div class="balance-month-summary"><span>${monthLabel(activeBalanceHistoryMonth)} · số dư cuối kỳ <strong>${money(latest.total)}</strong></span>
+       <strong class="${monthChange !== null && monthChange < 0 ? "goal-missed" : "goal-achieved"}">${monthChange === null ? "Chưa đủ dữ liệu so sánh" : `Biến động ${monthChange >= 0 ? "+" : "−"}${money(Math.abs(monthChange))} so với ${dateLabel(prior.date)}`}</strong></div>`
+    : "";
+  document.querySelector("#balance-history").innerHTML = history.length
+    ? `${summary}${history.map(item => {
       const savedTime = new Intl.DateTimeFormat("vi-VN", { hour: "2-digit", minute: "2-digit" }).format(new Date(item.savedAt));
+      const previous = getLatestBalanceSnapshot(item.date);
+      const performance = getSnapshotPerformance(item, previous);
       const walletBalances = ACCOUNTS.map(account =>
         `<span>${escapeHtml(account.name)} <strong>${money(item.balances[account.id])}</strong></span>`
       ).join("");
-      return `<div class="reconciliation-history-row">
-        <div class="reconciliation-history-meta"><strong>${dateLabel(item.date)} · ${savedTime}</strong><span>${escapeHtml(item.note)}</span></div>
-        <strong class="reconciliation-history-total">${money(item.total)}</strong>
-        <div class="reconciliation-wallet-balances">${walletBalances}</div>
+      const goalLabel = !performance || performance.target === 0
+        ? performance ? `Biến động ${performance.change >= 0 ? "+" : "−"}${money(Math.abs(performance.change))} · chưa đặt mục tiêu` : "Lần lưu đầu tiên"
+        : `${performance.difference >= 0 ? "Đạt" : "Chưa đạt"} · ${performance.difference >= 0 ? "dư" : "thiếu"} ${money(Math.abs(performance.difference))} so với mục tiêu`;
+      return `<div class="balance-history-row">
+        <div class="balance-history-meta"><strong>${dateLabel(item.date)} · ${savedTime}</strong><span>${escapeHtml(item.note || "")}</span></div>
+        <strong class="balance-history-total">${money(item.total)}</strong>
+        <div class="balance-history-performance">${escapeHtml(goalLabel)}</div>
+        <div class="balance-history-wallet-balances">${walletBalances}</div>
       </div>`;
-    }).join("")
-    : emptyMessage(`Chưa có lần đối chiếu trong ${monthLabel(activeReconciliationMonth)}.`);
+    }).join("")}`
+    : emptyMessage(`Chưa có số dư nào được lưu trong ${monthLabel(activeBalanceHistoryMonth)}.`);
 }
 
 function monthTotals(key, dayLimit) {
@@ -956,15 +1119,40 @@ function renderReports() {
     `<div class="comparison-item"><span>${label}</span><strong>${money(amount)}</strong><small>${comparisonText(amount, old)} (${money(old)} tháng trước)</small></div>`
   ).join("");
   renderDailyComparison();
-  const byCategory = {};
-  state.transactions.forEach(item => {
-    if (item.type === "expense" && monthKey(item.date) === selected) byCategory[item.category] = (byCategory[item.category] || 0) + Number(item.amount);
-  });
-  const entries = Object.entries(byCategory).sort((a, b) => b[1] - a[1]);
-  const total = entries.reduce((sum, [, amount]) => sum + amount, 0);
-  document.querySelector("#category-report").innerHTML = entries.length
-    ? entries.map(([name, amount]) => `<div class="category-line"><span class="category-name">${escapeHtml(name)}</span><span class="category-track"><span class="category-fill" style="display:block;width:${Math.max(1, amount / total * 100)}%"></span></span><strong class="category-value">${money(amount)}</strong></div>`).join("")
-    : emptyMessage("Chưa có khoản chi nào trong tháng đã chọn.");
+  renderCategoryReports();
+}
+
+function renderCategoryReports() {
+  const selected = document.querySelector("#category-report-date").value || today;
+  let start = selected;
+  let end = selected;
+  let periodLabel = dateLabel(selected);
+  if (activeCategoryPeriod === "week") {
+    const weekday = parseDate(selected).getDay();
+    start = shiftDate(selected, -((weekday + 6) % 7));
+    end = shiftDate(start, 6);
+    periodLabel = `${dateLabel(start)} – ${dateLabel(end)}`;
+  } else if (activeCategoryPeriod === "month") {
+    const key = monthKey(selected);
+    start = monthStart(key);
+    end = key === monthKey(today) ? today : monthEnd(key);
+    periodLabel = monthLabel(key);
+  }
+  document.querySelector("#category-report-period").textContent = periodLabel;
+  const render = (type, containerId, emptyLabel, categoryFillClass = "") => {
+    const totals = new Map();
+    state.transactions.forEach(item => {
+      if (item.type !== type || item.date < start || item.date > end) return;
+      totals.set(item.category || "Khác", (totals.get(item.category || "Khác") || 0) + Number(item.amount));
+    });
+    const entries = [...totals.entries()].sort((a, b) => b[1] - a[1]);
+    const total = entries.reduce((sum, [, amount]) => sum + amount, 0);
+    document.querySelector(containerId).innerHTML = entries.length
+      ? entries.map(([name, amount]) => `<div class="category-line"><span class="category-name">${escapeHtml(name)}</span><span class="category-track"><span class="category-fill ${categoryFillClass}" style="display:block;width:${Math.max(1, amount / total * 100)}%"></span></span><strong class="category-value">${money(amount)}</strong></div>`).join("")
+      : emptyMessage(emptyLabel);
+  };
+  render("expense", "#category-report", "Chưa có khoản chi nào trong khoảng này.");
+  render("income", "#income-category-report", "Chưa có khoản thu nào trong khoảng này.", "income-category-fill");
 }
 
 function getComparedDate(value) {
@@ -1033,7 +1221,7 @@ function renderPlans() {
 function renderAll() {
   renderOverview();
   renderActivity();
-  renderReconciliationHistory();
+  renderBalanceHistory();
   renderPlans();
   renderReports();
 }
@@ -1125,40 +1313,13 @@ function openObligation(kind = "payable", item = null) {
 
 function openBalance() {
   const form = document.querySelector("#balance-form");
-  ACCOUNTS.forEach(account => {
-    form.elements[account.id].value = state.openingBalances[account.id];
-  });
-  form.elements.openingDate.value = state.openingDate;
-  document.querySelector("#balance-error").textContent = "";
-  document.querySelector("#balance-dialog").showModal();
-}
-
-function openAdjustment() {
-  const form = document.querySelector("#adjust-form");
-  form.reset();
-  fillAccountSelect(form.elements.accountId, "cash");
-  document.querySelector("#adjust-error").textContent = "";
-  document.querySelector("#adjust-dialog").showModal();
-}
-
-function openReconcile() {
-  const form = document.querySelector("#reconcile-form");
   const balances = getAccountBalances();
   ACCOUNTS.forEach(account => {
     form.elements[account.id].value = balances[account.id];
   });
   form.elements.note.value = "";
-  document.querySelector("#reconcile-error").textContent = "";
-  updateReconcileTotal();
-  document.querySelector("#reconcile-dialog").showModal();
-}
-
-function updateReconcileTotal() {
-  const form = document.querySelector("#reconcile-form");
-  const amounts = ACCOUNTS.map(account => form.elements[account.id].value);
-  const valid = amounts.every(value => value !== "" && Number.isSafeInteger(Number(value)) && Number(value) >= 0);
-  const total = valid ? amounts.reduce((sum, value) => sum + Number(value), 0) : null;
-  document.querySelector("#reconcile-total-value").textContent = total === null || !Number.isSafeInteger(total) ? "—" : money(total);
+  document.querySelector("#balance-error").textContent = "";
+  document.querySelector("#balance-dialog").showModal();
 }
 
 function setCollectionValue(target, collection, value) {
@@ -1326,8 +1487,8 @@ function markObligationComplete(collection, id) {
   }
   renderAll();
   showToast(isReceivable
-    ? "Đã đánh dấu đã thu. Hãy ghi khoản thu vào ví nếu chưa ghi."
-    : "Đã xác nhận đã trả. Hãy ghi khoản chi hoặc đối chiếu ví nếu cần.");
+    ? "Đã đánh dấu đã thu. Ghi giao dịch để thống kê và cập nhật số dư riêng."
+    : "Đã xác nhận đã trả. Ghi giao dịch để thống kê và cập nhật số dư riêng.");
 }
 
 function markObligationUnpaid(collection, id) {
@@ -1356,7 +1517,7 @@ function deleteById(collection, id, label) {
   showToast(item.seriesId ? "Đã bỏ kỳ này khỏi lịch lặp." : `Đã xóa ${label}.`);
 }
 
-function saveOpeningBalances(form) {
+function saveCurrentBalances(form) {
   const balances = {};
   for (const account of ACCOUNTS) {
     const amount = Number(form.elements[account.id].value);
@@ -1366,107 +1527,55 @@ function saveOpeningBalances(form) {
     }
     balances[account.id] = amount;
   }
-  const openingDate = form.elements.openingDate.value;
-  if (!isValidDateString(openingDate) || openingDate > today) {
-    document.querySelector("#balance-error").textContent = "Ngày bắt đầu phải hợp lệ và không ở tương lai.";
+  const total = ACCOUNTS.reduce((sum, account) => sum + balances[account.id], 0);
+  if (!Number.isSafeInteger(total)) {
+    document.querySelector("#balance-error").textContent = "Tổng số dư vượt giới hạn số tiền có thể lưu.";
     return;
   }
-  const previous = { openingBalances: state.openingBalances, openingDate: state.openingDate };
-  state.openingBalances = balances;
-  state.openingDate = openingDate;
+  const previous = state.balanceSnapshots;
+  const existing = previous.find(item => item.date === today);
+  const record = makeBalanceSnapshot(
+    today,
+    balances,
+    form.elements.note.value.trim(),
+    state.dailyBalanceGoal
+  );
+  if (existing) record.id = existing.id;
+  state.balanceSnapshots = [
+    ...previous.filter(item => item.date !== today),
+    record
+  ].sort((a, b) => a.date.localeCompare(b.date));
   if (!saveState()) {
-    state.openingBalances = previous.openingBalances;
-    state.openingDate = previous.openingDate;
+    state.balanceSnapshots = previous;
     return;
   }
+  activeBalanceHistoryMonth = monthKey(today);
   document.querySelector("#balance-dialog").close();
   renderAll();
-  showToast("Đã lưu số dư ban đầu của các ví.");
+  showToast(existing
+    ? `Đã cập nhật số dư hôm nay · ${money(record.total)}. Bản ghi hôm nay được thay thế.`
+    : `Đã lưu số dư cuối ngày · ${money(record.total)}.`);
 }
 
-function saveAdjustment(form) {
-  const amount = Number(form.elements.amount.value);
-  const note = form.elements.note.value.trim();
-  if (!Number.isSafeInteger(amount) || amount === 0 || !note) {
-    document.querySelector("#adjust-error").textContent = "Nhập số nguyên khác 0 và ghi lý do điều chỉnh.";
+function saveDailyBalanceGoal(form) {
+  const amount = Number(form.elements.dailyGoal.value);
+  if (!Number.isSafeInteger(amount) || amount < 0) {
+    document.querySelector("#daily-goal-error").textContent = "Mục tiêu phải là số nguyên từ 0 trở lên.";
     return;
   }
-  const previous = state.transactions;
-  state.transactions = [...state.transactions, {
-    id: createId(),
-    type: "adjustment",
-    amount,
-    date: today,
-    accountId: form.elements.accountId.value,
-    category: "Điều chỉnh",
-    note
-  }];
+  const previous = state.dailyBalanceGoal;
+  state.dailyBalanceGoal = amount;
   if (!saveState()) {
-    state.transactions = previous;
+    state.dailyBalanceGoal = previous;
     return;
   }
-  document.querySelector("#adjust-dialog").close();
+  document.querySelector("#daily-goal-error").textContent = "";
   renderAll();
-  showToast("Đã lưu điều chỉnh số dư.");
-}
-
-function saveReconciliation(form) {
-  const current = getAccountBalances();
-  const note = form.elements.note.value.trim() || "Đối chiếu số dư thực tế";
-  const balances = {};
-  const adjustments = [];
-  for (const account of ACCOUNTS) {
-    const actual = Number(form.elements[account.id].value);
-    if (!Number.isSafeInteger(actual) || actual < 0) {
-      document.querySelector("#reconcile-error").textContent = `Số dư ${account.name} phải là số nguyên từ 0 trở lên.`;
-      return;
-    }
-    balances[account.id] = actual;
-    const difference = actual - current[account.id];
-    if (difference !== 0) {
-      adjustments.push({
-        id: createId(),
-        type: "adjustment",
-        amount: difference,
-        date: today,
-        accountId: account.id,
-        category: "Điều chỉnh",
-        note
-      });
-    }
-  }
-  const total = Object.values(balances).reduce((sum, amount) => sum + amount, 0);
-  if (!Number.isSafeInteger(total)) {
-    document.querySelector("#reconcile-error").textContent = "Tổng số dư vượt giới hạn số tiền có thể lưu.";
-    return;
-  }
-  const record = {
-    id: createId(),
-    date: today,
-    savedAt: new Date().toISOString(),
-    balances,
-    total,
-    note
-  };
-  const previousTransactions = state.transactions;
-  const previousHistory = state.reconciliationHistory;
-  state.transactions = [...state.transactions, ...adjustments];
-  state.reconciliationHistory = [...state.reconciliationHistory, record];
-  if (!saveState()) {
-    state.transactions = previousTransactions;
-    state.reconciliationHistory = previousHistory;
-    return;
-  }
-  activeReconciliationMonth = monthKey(today);
-  document.querySelector("#reconcile-dialog").close();
-  renderAll();
-  showToast(adjustments.length
-    ? `Đã lưu đối chiếu ${money(record.total)} và ${adjustments.length} khoản điều chỉnh.`
-    : `Đã lưu đối chiếu · tổng số dư ${money(record.total)}.`);
+  showToast(amount ? `Đã lưu mục tiêu tăng số dư ${money(amount)}/ngày.` : "Đã tắt mục tiêu tăng số dư.");
 }
 
 function backupData() {
-  const blob = new Blob([JSON.stringify({ version: 2, exportedAt: new Date().toISOString(), data: state }, null, 2)], { type: "application/json" });
+  const blob = new Blob([JSON.stringify({ version: 3, exportedAt: new Date().toISOString(), data: state }, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -1479,44 +1588,9 @@ function backupData() {
 function normalizeBackup(backup) {
   if (!backup || typeof backup !== "object" || !backup.data) throw new Error("Tệp sao lưu không đúng định dạng.");
   if (backup.version === 1) return migrateLegacyState(backup.data);
-  const data = backup.data;
-  if (backup.version !== 2 || !isValidDateString(data.openingDate) || !data.openingBalances
-    || !Array.isArray(data.transactions) || !Array.isArray(data.receivables) || !Array.isArray(data.payables)
-    || (data.forecastSnapshots !== undefined && !Array.isArray(data.forecastSnapshots))
-    || (data.reconciliationHistory !== undefined && !Array.isArray(data.reconciliationHistory))
-    || (data.recurrenceSeries !== undefined && !Array.isArray(data.recurrenceSeries))) {
-    throw new Error("Tệp sao lưu không đúng định dạng.");
-  }
-  const forecastSnapshots = data.forecastSnapshots || [];
-  const reconciliationHistory = data.reconciliationHistory || [];
-  const recurrenceSeries = data.recurrenceSeries || [];
-  const openingBalances = {};
-  ACCOUNTS.forEach(account => {
-    const amount = Number(data.openingBalances[account.id]);
-    if (!Number.isSafeInteger(amount) || amount < 0) throw new Error(`Số dư ${account.name} không hợp lệ.`);
-    openingBalances[account.id] = amount;
-  });
-  if (!data.transactions.every(validTransaction)
-    || !data.receivables.every(item => validObligation(item, "receivable"))
-    || !data.payables.every(item => validObligation(item, "payable"))
-    || !forecastSnapshots.every(validForecastSnapshot)
-    || !reconciliationHistory.every(validReconciliation)
-    || !recurrenceSeries.every(validRecurrenceSeries)
-    || !validRecurringLinks(recurrenceSeries, data.payables, data.receivables)) {
-    throw new Error("Một hoặc nhiều khoản trong tệp sao lưu không hợp lệ.");
-  }
-  return {
-    schemaVersion: 2,
-    initialized: true,
-    openingDate: data.openingDate,
-    openingBalances,
-    transactions: data.transactions,
-    receivables: data.receivables,
-    payables: data.payables,
-    forecastSnapshots,
-    reconciliationHistory,
-    recurrenceSeries
-  };
+  if (backup.version === 2) return migrateV2State(backup.data);
+  if (backup.version !== 3) throw new Error("Tệp sao lưu không đúng định dạng.");
+  return { ...normalizeV3State(backup.data), initialized: true };
 }
 
 async function restoreData(input) {
@@ -1571,31 +1645,23 @@ function bindEvents() {
   });
   document.querySelector("#balance-form").addEventListener("submit", event => {
     event.preventDefault();
-    saveOpeningBalances(event.currentTarget);
+    saveCurrentBalances(event.currentTarget);
   });
-  document.querySelector("#adjust-form").addEventListener("submit", event => {
+  document.querySelector("#daily-goal-form").addEventListener("submit", event => {
     event.preventDefault();
-    saveAdjustment(event.currentTarget);
-  });
-  document.querySelector("#reconcile-form").addEventListener("submit", event => {
-    event.preventDefault();
-    saveReconciliation(event.currentTarget);
-  });
-  document.querySelectorAll("#reconcile-form input[type='number']").forEach(input => {
-    input.addEventListener("input", updateReconcileTotal);
+    saveDailyBalanceGoal(event.currentTarget);
   });
   document.querySelector("#save-forecast-button").addEventListener("click", saveForecastSnapshot);
-  document.querySelector("#balance-settings").addEventListener("click", openBalance);
+  document.querySelector("#current-balance-open").addEventListener("click", openBalance);
   document.querySelector("#set-balance-link").addEventListener("click", openBalance);
-  document.querySelector("#reconcile-open").addEventListener("click", openReconcile);
-  document.querySelector("#overview-reconcile").addEventListener("click", openReconcile);
-  document.querySelector("#adjust-open").addEventListener("click", openAdjustment);
+  document.querySelector("#overview-current-balance").addEventListener("click", openBalance);
   document.querySelector("#projected-breakdown-open").addEventListener("click", openProjectedBreakdown);
   document.querySelector("#backup-button").addEventListener("click", backupData);
   document.querySelector("#restore-button").addEventListener("click", () => document.querySelector("#restore-input").click());
   document.querySelector("#restore-input").addEventListener("change", event => restoreData(event.currentTarget));
   document.querySelector("#activity-month").addEventListener("change", renderActivity);
   document.querySelector("#report-month").addEventListener("change", renderReports);
+  document.querySelector("#category-report-date").addEventListener("change", renderCategoryReports);
   document.querySelector("#comparison-date").addEventListener("change", renderDailyComparison);
   document.querySelectorAll("[data-filter]").forEach(button => button.addEventListener("click", () => {
     activeFilter = button.dataset.filter;
@@ -1606,6 +1672,11 @@ function bindEvents() {
     activeDayOffset = button.dataset.dayOffset;
     document.querySelectorAll("[data-day-offset]").forEach(option => option.classList.toggle("active", option === button));
     renderDailyComparison();
+  }));
+  document.querySelectorAll("[data-category-period]").forEach(button => button.addEventListener("click", () => {
+    activeCategoryPeriod = button.dataset.categoryPeriod;
+    document.querySelectorAll("[data-category-period]").forEach(option => option.classList.toggle("active", option === button));
+    renderCategoryReports();
   }));
   document.body.addEventListener("click", event => {
     const showForecastHistory = event.target.closest("[data-show-forecast-history]");
@@ -1637,10 +1708,10 @@ function bindEvents() {
       activeForecastMonth = forecastMonth.value || monthKey(today);
       renderForecastHistory();
     }
-    const reconciliationMonth = event.target.closest("#reconciliation-history-month");
-    if (reconciliationMonth) {
-      activeReconciliationMonth = reconciliationMonth.value || monthKey(today);
-      renderReconciliationHistory();
+    const balanceHistoryMonth = event.target.closest("#balance-history-month");
+    if (balanceHistoryMonth) {
+      activeBalanceHistoryMonth = balanceHistoryMonth.value || monthKey(today);
+      renderBalanceHistory();
     }
   });
 }
@@ -1651,12 +1722,13 @@ function initialize() {
   document.querySelector("#activity-month").value = monthKey(today);
   document.querySelector("#report-month").value = monthKey(today);
   document.querySelector("#comparison-date").value = today;
+  document.querySelector("#category-report-date").value = today;
   fillAccountSelect(document.querySelector("#transaction-account"), "cash");
   fillAccountSelect(document.querySelector("#transfer-from"), "cash");
   fillAccountSelect(document.querySelector("#transfer-to"), "momo");
-  fillAccountSelect(document.querySelector("#adjust-account"), "cash");
   fillCategories(document.querySelector("#transaction-category"), "expense");
   bindEvents();
+  if (needsMigration) saveState();
   ensureRecurringOccurrences();
   renderAll();
   if (!state.initialized) setTimeout(openBalance, 250);
