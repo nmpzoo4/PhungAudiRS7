@@ -95,6 +95,7 @@ function emptyState() {
     schemaVersion: 3,
     initialized: false,
     dailyBalanceGoal: 0,
+    restDays: [],
     balanceSnapshots: [],
     transactions: [],
     receivables: [],
@@ -248,7 +249,9 @@ function validForecastSnapshot(item) {
       && nonNegative(entry.expectedReceivables)
       && nonNegative(entry.currentShortfall) && nonNegative(entry.expectedShortfall)
       && nonNegative(entry.currentDaily) && nonNegative(entry.expectedDaily)
-      && Number.isSafeInteger(Number(entry.daysUntilDue)) && Number(entry.daysUntilDue) >= 0);
+      && Number.isSafeInteger(Number(entry.daysUntilDue)) && Number(entry.daysUntilDue) >= 0
+      && (entry.workdaysUntilDue === undefined
+        || (Number.isSafeInteger(Number(entry.workdaysUntilDue)) && Number(entry.workdaysUntilDue) >= 0)));
 }
 
 function validReconciliation(item) {
@@ -391,9 +394,11 @@ function migrateV2State(parsed) {
 }
 
 function normalizeV3State(data) {
+  const restDays = data.restDays === undefined ? [] : data.restDays;
   if (!Array.isArray(data.balanceSnapshots) || !Array.isArray(data.transactions)
     || !Array.isArray(data.receivables) || !Array.isArray(data.payables)
     || !Array.isArray(data.forecastSnapshots) || !Array.isArray(data.recurrenceSeries)
+    || !Array.isArray(restDays) || !restDays.every(isValidDateString) || new Set(restDays).size !== restDays.length
     || !Number.isSafeInteger(Number(data.dailyBalanceGoal)) || Number(data.dailyBalanceGoal) < 0) {
     throw new Error("Dữ liệu đã lưu không đầy đủ.");
   }
@@ -412,6 +417,7 @@ function normalizeV3State(data) {
     schemaVersion: 3,
     initialized: data.initialized !== false,
     dailyBalanceGoal: Number(data.dailyBalanceGoal),
+    restDays,
     balanceSnapshots: data.balanceSnapshots,
     transactions: data.transactions,
     receivables: data.receivables,
@@ -503,6 +509,7 @@ function getPayableAnalysis(item) {
   const currentShortfall = Math.max(0, cumulativePayableTotal - currentTotal);
   const expectedShortfall = Math.max(0, cumulativePayableTotal - expectedTotal);
   const daysUntilDue = Math.max(0, daysBetween(today, effectiveDue));
+  const workdaysUntilDue = Math.max(0, daysUntilDue - state.restDays.filter(date => date > today && date <= effectiveDue).length);
   return {
     currentTotal,
     expectedTotal,
@@ -513,8 +520,9 @@ function getPayableAnalysis(item) {
     currentShortfall,
     expectedShortfall,
     daysUntilDue,
-    currentDaily: daysUntilDue > 0 ? Math.ceil(currentShortfall / daysUntilDue) : currentShortfall,
-    expectedDaily: daysUntilDue > 0 ? Math.ceil(expectedShortfall / daysUntilDue) : expectedShortfall,
+    workdaysUntilDue,
+    currentDaily: workdaysUntilDue > 0 ? Math.ceil(currentShortfall / workdaysUntilDue) : currentShortfall,
+    expectedDaily: workdaysUntilDue > 0 ? Math.ceil(expectedShortfall / workdaysUntilDue) : expectedShortfall,
     overdue: item.date < today,
     dueToday: item.date === today
   };
@@ -610,15 +618,11 @@ function payableScenarios(analysis) {
       : `Khoản này đến ${dateLabel(analysis.effectiveDue)}`;
   const currentResult = analysis.currentShortfall > 0
     ? `<strong class="debt-shortfall">Thiếu ${money(analysis.currentShortfall)}</strong>
-       <span class="debt-daily-target">${analysis.daysUntilDue > 0
-         ? `Cần để dành ${money(analysis.currentDaily)}/ngày · ${analysis.daysUntilDue} ngày từ hôm nay`
-         : "Cần bổ sung ngay"}</span>`
+       <span class="debt-daily-target">${dailyTargetText(analysis.currentDaily, analysis)}</span>`
     : `<strong class="debt-covered">Đủ tiền</strong><span class="debt-remaining">Còn dư ${money(analysis.currentTotal - analysis.cumulativePayableTotal)} sau khi trả</span>`;
   const expectedResult = analysis.expectedShortfall > 0
     ? `<strong class="debt-shortfall">Thiếu ${money(analysis.expectedShortfall)}</strong>
-       <span class="debt-daily-target">${analysis.daysUntilDue > 0
-         ? `Cần để dành ${money(analysis.expectedDaily)}/ngày · ${analysis.daysUntilDue} ngày từ hôm nay`
-         : "Cần bổ sung ngay"}</span>`
+       <span class="debt-daily-target">${dailyTargetText(analysis.expectedDaily, analysis)}</span>`
     : `<strong class="debt-covered">Đủ tiền</strong><span class="debt-remaining">Còn dư ${money(analysis.expectedTotal - analysis.cumulativePayableTotal)} nếu thu được khoản đã hẹn</span>`;
   const incomingDetails = analysis.incomingReceivables.length
     ? `<div class="debt-incoming-list">
@@ -639,6 +643,15 @@ function payableScenarios(analysis) {
       ${incomingDetails}
     </div>
   </div>`;
+}
+
+function dailyTargetText(amount, analysis) {
+  if (analysis.workdaysUntilDue > 0) {
+    return `Cần để dành ${money(amount)}/ngày chạy · ${analysis.workdaysUntilDue} ngày chạy còn lại`;
+  }
+  return analysis.daysUntilDue > 0
+    ? "Không còn ngày chạy trước hạn; cần bổ sung ngay"
+    : "Cần bổ sung ngay";
 }
 
 function renderPayableDateGroup(items) {
@@ -947,7 +960,7 @@ function renderForecastHistory() {
       const changeClass = change => change < 0 ? "improved" : change > 0 ? "worsened" : "";
       return `<div class="forecast-history-row">
         <div class="forecast-history-row-heading">
-          <div class="forecast-history-date"><strong>${dateLabel(snapshot.date)}</strong><span>${savedTime} · còn ${entry.daysUntilDue} ngày</span></div>
+          <div class="forecast-history-date"><strong>${dateLabel(snapshot.date)}</strong><span>${savedTime} · còn ${entry.workdaysUntilDue === undefined ? `${entry.daysUntilDue} ngày` : `${entry.workdaysUntilDue} ngày chạy`}</span></div>
           <span class="forecast-history-balance">Có ${money(snapshot.currentTotal)}</span>
         </div>
         <div class="forecast-history-scenarios">
@@ -1007,7 +1020,8 @@ function saveForecastSnapshot() {
       expectedShortfall: analysis.expectedShortfall,
       currentDaily: analysis.currentDaily,
       expectedDaily: analysis.expectedDaily,
-      daysUntilDue: analysis.daysUntilDue
+      daysUntilDue: analysis.daysUntilDue,
+      workdaysUntilDue: analysis.workdaysUntilDue
     };
   });
   const nearestShortfall = entries.find(entry => entry.currentShortfall > 0 || entry.expectedShortfall > 0);
@@ -1022,6 +1036,41 @@ function saveForecastSnapshot() {
   }
   renderAll();
   showToast(`Đã lưu dự đoán · hiện có ${money(currentTotal)}.`);
+}
+
+function saveRestDay(form) {
+  const date = form.elements.date.value;
+  const error = document.querySelector("#rest-day-error");
+  if (!isValidDateString(date) || date <= today) {
+    error.textContent = "Hãy chọn ngày nghỉ từ ngày mai trở đi.";
+    return;
+  }
+  if (state.restDays.includes(date)) {
+    error.textContent = "Ngày này đã có trong danh sách nghỉ.";
+    return;
+  }
+  const previous = state.restDays;
+  state.restDays = [...previous, date].sort();
+  if (!saveState()) {
+    state.restDays = previous;
+    return;
+  }
+  error.textContent = "";
+  form.reset();
+  renderAll();
+  showToast(`Đã thêm ngày nghỉ ${dateLabel(date)}; dự đoán khoản phải trả đã cập nhật.`);
+}
+
+function removeRestDay(date) {
+  const previous = state.restDays;
+  state.restDays = previous.filter(restDay => restDay !== date);
+  if (state.restDays.length === previous.length) return;
+  if (!saveState()) {
+    state.restDays = previous;
+    return;
+  }
+  renderAll();
+  showToast(`Đã xóa ngày nghỉ ${dateLabel(date)}.`);
 }
 
 function renderActivity() {
@@ -1196,6 +1245,7 @@ function comparisonText(current, previous) {
 }
 
 function renderPlans() {
+  renderRestDays();
   const pendingPayables = state.payables.filter(item => item.status === "pending");
   const pendingReceivables = state.receivables.filter(item => item.status === "pending");
   const payableTotal = pendingPayables.reduce((sum, item) => sum + Number(item.amount), 0);
@@ -1216,6 +1266,17 @@ function renderPlans() {
   document.querySelector("#completed-items").innerHTML = completed.length
     ? completed.map(item => obligationRow(item, item.kind, true)).join("")
     : emptyMessage("Các khoản đã trả hoặc đã thu sẽ xuất hiện ở đây.");
+}
+
+function renderRestDays() {
+  const container = document.querySelector("#rest-day-list");
+  const restDays = [...state.restDays].sort();
+  container.innerHTML = restDays.length
+    ? restDays.map(date => `<div class="rest-day-row">
+        <span>${dateLabel(date)}${date < today ? " · Đã qua" : ""}</span>
+        <button class="row-action danger" data-remove-rest-day="${date}" aria-label="Xóa ngày nghỉ ${dateLabel(date)}">Xóa</button>
+      </div>`).join("")
+    : emptyMessage("Chưa đánh dấu ngày nghỉ; dự đoán tạm tính tất cả ngày còn lại là ngày có thể chạy.");
 }
 
 function renderAll() {
@@ -1652,6 +1713,10 @@ function bindEvents() {
     saveDailyBalanceGoal(event.currentTarget);
   });
   document.querySelector("#save-forecast-button").addEventListener("click", saveForecastSnapshot);
+  document.querySelector("#rest-day-form").addEventListener("submit", event => {
+    event.preventDefault();
+    saveRestDay(event.currentTarget);
+  });
   document.querySelector("#current-balance-open").addEventListener("click", openBalance);
   document.querySelector("#set-balance-link").addEventListener("click", openBalance);
   document.querySelector("#overview-current-balance").addEventListener("click", openBalance);
@@ -1686,6 +1751,7 @@ function bindEvents() {
     const completeObligation = event.target.closest("[data-mark-complete]");
     const unpaidObligation = event.target.closest("[data-mark-unpaid]");
     const deleteObligation = event.target.closest("[data-delete-obligation]");
+    const removeRestDayButton = event.target.closest("[data-remove-rest-day]");
     if (showForecastHistory) showView("plans");
     if (editTransaction) openTransaction(state.transactions.find(item => item.id === editTransaction.dataset.editTransaction));
     if (deleteTransaction) deleteById("transactions", deleteTransaction.dataset.deleteTransaction, "giao dịch");
@@ -1696,6 +1762,7 @@ function bindEvents() {
     if (completeObligation) markObligationComplete(completeObligation.dataset.collection, completeObligation.dataset.markComplete);
     if (unpaidObligation) markObligationUnpaid(unpaidObligation.dataset.collection, unpaidObligation.dataset.markUnpaid);
     if (deleteObligation) deleteById(deleteObligation.dataset.collection, deleteObligation.dataset.deleteObligation, "khoản");
+    if (removeRestDayButton) removeRestDay(removeRestDayButton.dataset.removeRestDay);
   });
   document.body.addEventListener("change", event => {
     const forecastDueDate = event.target.closest("#forecast-history-due-date");
@@ -1723,6 +1790,7 @@ function initialize() {
   document.querySelector("#report-month").value = monthKey(today);
   document.querySelector("#comparison-date").value = today;
   document.querySelector("#category-report-date").value = today;
+  document.querySelector("#rest-day-date").min = shiftDate(today, 1);
   fillAccountSelect(document.querySelector("#transaction-account"), "cash");
   fillAccountSelect(document.querySelector("#transfer-from"), "cash");
   fillAccountSelect(document.querySelector("#transfer-to"), "momo");

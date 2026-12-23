@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "dong-tien-static-v19";
+const CACHE_NAME = "dong-tien-static-v20";
 const APP_FILES = ["./", "./index.html", "./styles.css", "./app.js", "./manifest.json", "./icon.svg"];
 
 self.addEventListener("install", event => {

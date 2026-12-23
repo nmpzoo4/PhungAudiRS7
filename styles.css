@@ -256,6 +256,13 @@ h2 { margin: 0; font-size: 16px; font-weight: 750; letter-spacing: -.3px; }
 .plan-actions .button { min-height: 36px; padding: 0 11px; font-size: 10px; white-space: nowrap; }
 .balance-history-panel { margin-top: 16px; }
 .forecast-history-panel { margin-bottom: 16px; }
+.rest-day-panel { margin-bottom: 16px; }
+.rest-day-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 12px; margin-top: 16px; }
+.rest-day-form .field-label { margin-bottom: 0; }
+.rest-day-form .button { min-height: 43px; margin-bottom: 0; white-space: nowrap; }
+.rest-day-list { margin-top: 11px; }
+.rest-day-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 39px; padding: 5px 0; border-top: 1px solid #f0f2f0; color: #536159; font-size: 11px; }
+.rest-day-list .list-empty { padding: 18px 8px; font-size: 11px; }
 .balance-history { max-height: 440px; margin-top: 12px; overflow-y: auto; padding-right: 3px; }
 .balance-history-wallet-balances { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .balance-history-wallet-balances > span { display: flex; justify-content: space-between; gap: 5px; padding: 7px 8px; border-radius: 7px; color: var(--muted); background: #f7f8f6; font-size: 9px; }
@@ -436,6 +443,8 @@ h2 { margin: 0; font-size: 16px; font-weight: 750; letter-spacing: -.3px; }
   .balance-month-summary strong { text-align: left; }
   .forecast-history-empty { min-height: 220px; padding: 16px; }
   .forecast-history-heading { align-items: flex-start; flex-wrap: wrap; }
+  .rest-day-form { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .rest-day-form .button { justify-self: start; }
   .forecast-history-actions { width: 100%; flex-wrap: wrap; justify-content: space-between; }
   .forecast-history-select select, .forecast-history-select input { max-width: 120px; }
   .forecast-history-scenarios { grid-template-columns: 1fr; }
