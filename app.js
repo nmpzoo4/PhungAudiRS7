@@ -508,8 +508,8 @@ function getPayableAnalysis(item) {
   const expectedTotal = currentTotal + incoming.reduce((sum, receivable) => sum + Number(receivable.amount), 0);
   const currentShortfall = Math.max(0, cumulativePayableTotal - currentTotal);
   const expectedShortfall = Math.max(0, cumulativePayableTotal - expectedTotal);
-  const daysUntilDue = Math.max(0, daysBetween(today, effectiveDue));
-  const workdaysUntilDue = Math.max(0, daysUntilDue - state.restDays.filter(date => date > today && date <= effectiveDue).length);
+  const daysUntilDue = item.date < today ? 0 : daysBetween(today, effectiveDue) + 1;
+  const workdaysUntilDue = Math.max(0, daysUntilDue - state.restDays.filter(date => date >= today && date <= effectiveDue).length);
   return {
     currentTotal,
     expectedTotal,
@@ -531,6 +531,12 @@ function getPayableAnalysis(item) {
 function dateLabel(value) {
   const [year, month, day] = value.split("-");
   return `${day}/${month}/${year}`;
+}
+
+function savedWorkdaysLabel(entry) {
+  return entry.workdaysUntilDue === undefined
+    ? `${entry.daysUntilDue} ngày`
+    : `${entry.daysUntilDue} ngày lịch · ${entry.workdaysUntilDue} ngày chạy`;
 }
 
 function monthLabel(value) {
@@ -647,10 +653,10 @@ function payableScenarios(analysis) {
 
 function dailyTargetText(amount, analysis) {
   if (analysis.workdaysUntilDue > 0) {
-    return `Cần để dành ${money(amount)}/ngày chạy · ${analysis.workdaysUntilDue} ngày chạy còn lại`;
+    return `Cần để dành ${money(amount)}/ngày chạy · ${analysis.daysUntilDue} ngày lịch (${analysis.workdaysUntilDue} ngày chạy còn lại)`;
   }
   return analysis.daysUntilDue > 0
-    ? "Không còn ngày chạy trước hạn; cần bổ sung ngay"
+    ? `Còn ${analysis.daysUntilDue} ngày lịch nhưng không còn ngày chạy trước hạn; cần bổ sung ngay`
     : "Cần bổ sung ngay";
 }
 
@@ -960,7 +966,7 @@ function renderForecastHistory() {
       const changeClass = change => change < 0 ? "improved" : change > 0 ? "worsened" : "";
       return `<div class="forecast-history-row">
         <div class="forecast-history-row-heading">
-          <div class="forecast-history-date"><strong>${dateLabel(snapshot.date)}</strong><span>${savedTime} · còn ${entry.workdaysUntilDue === undefined ? `${entry.daysUntilDue} ngày` : `${entry.workdaysUntilDue} ngày chạy`}</span></div>
+          <div class="forecast-history-date"><strong>${dateLabel(snapshot.date)}</strong><span>${savedTime} · còn ${savedWorkdaysLabel(entry)}</span></div>
           <span class="forecast-history-balance">Có ${money(snapshot.currentTotal)}</span>
         </div>
         <div class="forecast-history-scenarios">
@@ -1041,8 +1047,8 @@ function saveForecastSnapshot() {
 function saveRestDay(form) {
   const date = form.elements.date.value;
   const error = document.querySelector("#rest-day-error");
-  if (!isValidDateString(date) || date <= today) {
-    error.textContent = "Hãy chọn ngày nghỉ từ ngày mai trở đi.";
+  if (!isValidDateString(date) || date < today) {
+    error.textContent = "Hãy chọn hôm nay hoặc một ngày nghỉ trong tương lai.";
     return;
   }
   if (state.restDays.includes(date)) {
@@ -1790,7 +1796,7 @@ function initialize() {
   document.querySelector("#report-month").value = monthKey(today);
   document.querySelector("#comparison-date").value = today;
   document.querySelector("#category-report-date").value = today;
-  document.querySelector("#rest-day-date").min = shiftDate(today, 1);
+  document.querySelector("#rest-day-date").min = today;
   fillAccountSelect(document.querySelector("#transaction-account"), "cash");
   fillAccountSelect(document.querySelector("#transfer-from"), "cash");
   fillAccountSelect(document.querySelector("#transfer-to"), "momo");

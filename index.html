@@ -186,10 +186,10 @@
             <article class="summary-card"><span class="card-caption">Khoản sẽ thu</span><strong id="receivable-total">0k</strong></article>
             <article class="summary-card highlight-card"><span class="card-caption">Tổng hiện có + khoản sẽ thu</span><strong id="planned-total">0k</strong></article>
           </div>
-          <p class="plan-logic-note">Mỗi ngày đến hạn dùng một dự đoán cộng dồn dựa trên số dư đã lưu gần nhất. Kịch bản “nếu thu” chỉ tính khoản có ngày thu trước ngày phải trả; số cần/ngày chạy được chia cho số ngày còn lại có thể đi làm, sau khi trừ ngày nghỉ đã đánh dấu.</p>
+          <p class="plan-logic-note">Mỗi ngày đến hạn dùng một dự đoán cộng dồn dựa trên số dư đã lưu gần nhất. Ngày hạn được tính đến 23:00; số ngày chạy tính cả hôm nay và ngày hạn, rồi trừ các ngày nghỉ đã đánh dấu. Kịch bản “nếu thu” chỉ tính khoản có ngày thu trước ngày phải trả.</p>
           <article class="panel rest-day-panel">
             <div class="panel-heading">
-              <div><h2>Ngày nghỉ dự kiến</h2><p class="muted">Đánh dấu từng ngày bạn không chạy Xanh SM để tính mức cần dành ra trên những ngày chạy còn lại. Chỉ ảnh hưởng dự đoán khoản phải trả.</p></div>
+              <div><h2>Ngày nghỉ dự kiến</h2><p class="muted">Đánh dấu ngày hôm nay hoặc ngày tương lai bạn không chạy Xanh SM. Dự đoán tính các ngày từ hôm nay đến ngày hạn (23:00), trừ ngày nghỉ; chỉ ảnh hưởng khoản phải trả.</p></div>
             </div>
             <form id="rest-day-form" class="rest-day-form">
               <label class="field-label" for="rest-day-date">Chọn ngày nghỉ
